@@ -170,6 +170,40 @@ def trapezoid_times(path, velocity, acceleration):
     return times
 
 
+def profile_times(path, limits, acceleration):
+    """Time stamps along a joint path whose segment i may not exceed speed limits[i].
+
+    The fastest joint starts and ends at rest and never changes speed by more than acceleration;
+    with one limit everywhere this is trapezoid_times. Used for a lift whose first millimetres
+    run at contact speed and the rest at transport speed (prototype, 2026-12-03).
+    """
+    if len(limits) != len(path) - 1:
+        raise ValueError('one speed limit per segment is needed')
+    if acceleration <= 0 or any(limit <= 0 for limit in limits):
+        raise ValueError('speed limits and acceleration must be positive')
+    steps = [max(abs(a - b) for a, b in zip(first, second)) for first, second in zip(path, path[1:])]
+    if sum(steps) == 0.0:
+        return []
+    # Speed at each point: within both neighbouring limits, reachable from rest at the start
+    # (forward pass) and able to stop at the end (backward pass).
+    speed = [0.0] + [min(a, b) for a, b in zip(limits, limits[1:])] + [0.0]
+    for index, step in enumerate(steps):
+        speed[index + 1] = min(speed[index + 1], math.sqrt(speed[index] ** 2 + 2.0 * acceleration * step))
+    for index in range(len(steps) - 1, -1, -1):
+        speed[index] = min(speed[index], math.sqrt(speed[index + 1] ** 2 + 2.0 * acceleration * steps[index]))
+    times = [0.0]
+    for step, limit, start, end in zip(steps, limits, speed, speed[1:]):
+        duration = 0.0
+        if step > 0.0:
+            # Speed up, cruise at the peak, slow down: the peak is capped by the limit.
+            peak = min(limit, math.sqrt((2.0 * acceleration * step + start ** 2 + end ** 2) / 2.0))
+            ramps = ((peak ** 2 - start ** 2) + (peak ** 2 - end ** 2)) / (2.0 * acceleration)
+            duration = (2.0 * peak - start - end) / acceleration + max(0.0, step - ramps) / peak
+        # Repeated points would otherwise yield an invalid non-increasing time.
+        times.append(times[-1] + max(duration, 1e-3))
+    return times
+
+
 def tcp_position(model, q):
     return model.forward(q)[:3, 3]
 

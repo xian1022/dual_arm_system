@@ -389,6 +389,57 @@ class ReleaseSettle(unittest.TestCase):
                 self.assert_refused(self.with_release(value), 'release_settle_s must be within')
 
 
+class LiftSlow(unittest.TestCase):
+    """lift_slow_m (2026-12-03): lifts run at contact speed for this much, then at transport speed."""
+
+    def assert_refused(self, doc, text):
+        with self.assertRaises(TaskConfigError) as caught:
+            task_config.validate(doc)
+        self.assertIn(text, str(caught.exception))
+
+    def with_slow(self, value, doc=None):
+        doc = doc or prototype_doc()
+        doc['lift_slow_m'] = value
+        return doc
+
+    def test_prototype_accepts_it(self):
+        self.assertEqual(task_config.validate(self.with_slow(0.008))['lift_slow_m'], 0.008)
+
+    def test_only_prototype(self):
+        self.assert_refused(self.with_slow(0.008, sim_doc()), "lift_slow_m is only allowed in ('prototype',)")
+
+    def test_range(self):
+        for value in (0.001, 0.031, 'x', None, True):
+            with self.subTest(value):
+                self.assert_refused(self.with_slow(value), 'lift_slow_m must be within')
+
+
+class BPickCorrectionConfig(unittest.TestCase):
+    def assert_refused(self, doc, text):
+        with self.assertRaises(TaskConfigError) as caught:
+            task_config.validate(doc)
+        self.assertIn(text, str(caught.exception))
+
+    def with_switch(self, value, doc=None, teach=True):
+        doc = doc or prototype_doc()
+        if teach:
+            doc['b_teach'] = b_teach()
+        doc['b_pick_correction'] = value
+        return doc
+
+    def test_prototype_accepts_it(self):
+        self.assertIs(task_config.validate(self.with_switch(True))['b_pick_correction'], True)
+
+    def test_only_prototype(self):
+        self.assert_refused(self.with_switch(True, sim_doc()), "b_pick_correction is only allowed in ('prototype',)")
+
+    def test_needs_taught_b(self):
+        self.assert_refused(self.with_switch(True, teach=False), 'b_pick_correction needs b_teach')
+
+    def test_must_be_a_switch(self):
+        self.assert_refused(self.with_switch(1), 'b_pick_correction must be true or false')
+
+
 class DescentCorrection(unittest.TestCase):
     def assert_refused(self, doc, text):
         with self.assertRaises(TaskConfigError) as caught:

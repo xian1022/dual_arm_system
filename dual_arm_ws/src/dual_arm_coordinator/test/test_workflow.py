@@ -120,8 +120,9 @@ class World(TaskIO):
         self._call('b_grasp_xy', arm)
         return self.b_grasp[arm]
 
-    def move_b(self, arm, pose, contact=False):
-        self._call('move_b', arm, pose, contact)
+    def move_b(self, arm, pose, contact=False, xy=None):
+        # xy only when arm 2 picks at the observed object (b_pick_correction).
+        self._call('move_b', arm, pose, contact, *(() if xy is None else (xy,)))
         self.position[arm] = SETTINGS.b_place
         self._after_motion()
 
@@ -307,6 +308,36 @@ class TaughtB(Base):
         self.assertEqual(self.world.c[0], True)
         self.assertEqual(len(self.calls_named('move_b')), 6)
         self.assertEqual(len(self.calls_named('move_slot')), 3)
+
+
+class BPickCorrection(Base):
+    """Prototype (2026-12-03): arm 2 picks at the observed object, not at its taught point."""
+    settings = replace(SETTINGS, b_joints=True, b_pick_correction=True)
+
+    def test_arm2_b_moves_carry_the_observed_object(self):
+        self.world.b_offset = (0.011, -0.002)
+        self.assertEqual(self.transfer.run(1), 'SUCCEEDED')
+        observed = (SETTINGS.b_place[0] + 0.011, SETTINGS.b_place[1] - 0.002)
+        arm2 = [call[1:] for call in self.calls_named('move_b') if call[1] == 'arm2']
+        self.assertEqual(arm2, [('arm2', pose, contact, observed) for pose, contact in TaughtB.B_MOVES])
+
+    def test_arm1_keeps_its_taught_pose(self):
+        self.world.b_offset = (0.011, 0.0)
+        self.transfer.run(1)
+        arm1 = [call[1:] for call in self.calls_named('move_b') if call[1] == 'arm1']
+        self.assertEqual(arm1, [('arm1', pose, contact) for pose, contact in TaughtB.B_MOVES])
+
+    def test_the_tolerance_still_stops_a_far_object(self):
+        self.world.b_offset = (SETTINGS.b_pick_tolerance + 0.001, 0.0)
+        self.assert_faulted("from arm2's taught B point")
+        self.assertFalse([call for call in self.calls_named('move_b') if call[1] == 'arm2'])
+
+    def test_off_without_the_switch(self):
+        self.settings = replace(SETTINGS, b_joints=True)
+        self.make()
+        self.world.b_offset = (0.011, 0.0)
+        self.transfer.run(1)
+        self.assertTrue(all(len(call) == 4 for call in self.calls_named('move_b')))
 
 
 class HappyPath(Base):

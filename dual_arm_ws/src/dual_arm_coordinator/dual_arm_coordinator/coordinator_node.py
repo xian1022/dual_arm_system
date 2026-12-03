@@ -72,9 +72,9 @@ class CoordinatorIO(TaskIO):
     def check_b(self, arm):
         self._motion.check_b(arm)
 
-    def move_b(self, arm, pose, contact=False):
+    def move_b(self, arm, pose, contact=False, xy=None):
         with self._changing():
-            self._motion.move_b(arm, pose, contact=contact)
+            self._motion.move_b(arm, pose, contact=contact, xy=xy)
 
     def b_grasp_xy(self, arm):
         return self._motion.b_grasp_xy(arm)

@@ -35,10 +35,10 @@ class ThreadWorld(World):
             if self._at_b(self.position[other]):
                 self.b_violations.append((arm, other))
 
-    def move_b(self, arm, pose, contact=False):
+    def move_b(self, arm, pose, contact=False, xy=None):
         with self.lock:
             self._enter(arm, SETTINGS.b_place)
-        super().move_b(arm, pose, contact)
+        super().move_b(arm, pose, contact, xy)
 
     def move_to(self, arm, xyz, contact=False):
         with self.lock:

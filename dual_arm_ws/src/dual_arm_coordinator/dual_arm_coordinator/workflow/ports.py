@@ -68,6 +68,9 @@ class WorkflowSettings:
     # Prototype, taught B: arm 1 lifts straight up to this height after releasing; None keeps the
     # taught joint-line lift.
     b_release_lift_z: float = None
+    # Prototype, taught B: arm 2 picks at the observed object, its taught B poses moved sideways to it
+    # (TaskIO.move_b with xy); b_pick_tolerance still limits how far.
+    b_pick_correction: bool = False
     # Prototype: arm 1 goes from A straight to B and arm 2 from B straight to C, without HOME in
     # between. Arm 1 takes zone B before it leaves HOME; arm 2 gives it back once it is HOME again.
     direct_transfer: bool = False
@@ -90,6 +93,7 @@ class WorkflowSettings:
                    a_press=float(config.get('a_press_m', 0.0)),
                    b_release_lift_z=(heights['approach_z_m'] + config['b_release_lift_extra_m']
                                      if 'b_release_lift_extra_m' in config else None),
+                   b_pick_correction=config.get('b_pick_correction', False) is True,
                    direct_transfer=config.get('direct_transfer', False) is True,
                    overlap=config.get('overlap') is not None)
 
@@ -136,8 +140,8 @@ class TaskIO:
         """Taught B only: the approach and contact joints of arm in B are valid."""
         raise NotImplementedError
 
-    def move_b(self, arm, pose, contact=False):
-        """Taught B only: move to arm's 'above' or 'contact' joints in B."""
+    def move_b(self, arm, pose, contact=False, xy=None):
+        """Taught B only: move to arm's 'above' or 'contact' joints in B, moved sideways to world xy if given."""
         raise NotImplementedError
 
     def lift_vertical(self, arm, z):

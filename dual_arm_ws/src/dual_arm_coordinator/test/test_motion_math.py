@@ -10,7 +10,7 @@ from dual_arm_coordinator.homes import load_b_joints, load_homes, load_slot_join
 from dual_arm_coordinator.kinematics import CadKinematics
 from dual_arm_coordinator.motion_math import (MIN_SLOT_CLEARANCE_M, SLOT_APPROACH_STEP_M, joint_line, line_drift,
                                               line_points, prepare_b_poses, prepare_slot_poses, solve_line, tcp_error,
-                                              tcp_position, tool_tilt_deg, trapezoid_times)
+                                              profile_times, tcp_position, tool_tilt_deg, trapezoid_times)
 
 PACKAGE = Path(__file__).resolve().parents[1]
 PROTOTYPE_CONFIG = PACKAGE / 'config' / 'prototype' / 'coordinator.yaml'
@@ -154,6 +154,55 @@ class Timing(unittest.TestCase):
         path = [[0, 0, 0, 0], [0.5, 0, 0, 0], [0.5, 0, 0, 0], [1, 0, 0, 0]]
         times = trapezoid_times(path, 0.5, 1.0)
         self.assertTrue(all(b > a for a, b in zip(times, times[1:])))
+
+
+class SegmentTiming(Timing):
+    """profile_times: each segment has its own speed limit (prototype fast lift, 2026-12-03)."""
+
+    @staticmethod
+    def segment_speeds(path, times):
+        return [max(abs(a - b) for a, b in zip(p, q)) / (t2 - t1)
+                for p, q, t1, t2 in zip(path, path[1:], times, times[1:])]
+
+    def test_one_limit_matches_the_trapezoid(self):
+        for end, count in ((2.0, 400), (0.01, 11), (0.3, 30)):
+            path = [[value, 0, 0, 0] for value in np.linspace(0, end, count)]
+            expected = trapezoid_times(path, 0.25, 0.25)
+            actual = profile_times(path, [0.25] * (len(path) - 1), 0.25)
+            np.testing.assert_allclose(actual, expected, atol=2e-3)
+
+    def test_slow_segments_stay_slow_and_the_rest_is_faster(self):
+        path = [[value, 0, 0, 0] for value in np.linspace(0, 0.3, 61)]
+        limits = [0.1 if index < 10 else 0.5 for index in range(60)]
+        times = profile_times(path, limits, 0.3)
+        speeds = self.segment_speeds(path, times)
+        self.assertLessEqual(max(speeds[:10]), 0.1 * 1.01)
+        self.assertLessEqual(max(speeds), 0.5 * 1.01)
+        self.assertLess(times[-1], trapezoid_times(path, 0.1, 0.3)[-1] - 0.5)
+
+    def test_acceleration_is_kept_where_the_limit_rises(self):
+        path = [[value, 0, 0, 0] for value in np.linspace(0, 0.3, 301)]
+        limits = [0.1 if index < 50 else 0.5 for index in range(300)]
+        times = profile_times(path, limits, 0.3)
+        speeds = self.segment_speeds(path, times)
+        middles = [(a + b) / 2 for a, b in zip(times, times[1:])]
+        changes = [abs(v2 - v1) / (t2 - t1) for v1, v2, t1, t2 in zip(speeds, speeds[1:], middles, middles[1:])]
+        self.assertLessEqual(max(changes), 0.3 * 1.1)
+
+    def test_times_increase_with_repeated_points(self):
+        path = [[0, 0, 0, 0], [0.1, 0, 0, 0], [0.1, 0, 0, 0], [0.3, 0, 0, 0]]
+        times = profile_times(path, [0.1, 0.5, 0.5], 0.3)
+        self.assertEqual(times[0], 0.0)
+        self.assertTrue(all(b > a for a, b in zip(times, times[1:])))
+
+    def test_bad_input_is_refused(self):
+        path = [[0, 0, 0, 0], [1, 0, 0, 0]]
+        for limits, acceleration in (([0.0], 0.3), ([0.5], 0.0), ([0.5, 0.5], 0.3)):
+            with self.subTest(limits=limits, acceleration=acceleration), self.assertRaises(ValueError):
+                profile_times(path, limits, acceleration)
+
+    def test_no_motion_has_no_times(self):
+        self.assertEqual(profile_times([[0, 0, 0, 0], [0, 0, 0, 0]], [0.5], 0.3), [])
 
 
 class Homes(unittest.TestCase):

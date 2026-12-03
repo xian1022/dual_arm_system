@@ -115,6 +115,11 @@ b_teach:
 # Zone A pick correction (user decision 2026-11-17): added to the camera's cap position before
 # arm 1 picks; the zone A bounds still check the camera's value. +x points from A towards B.
 # 2026-11-17: the cup missed the cap sideways; first step 2 mm towards B.
+# B pick correction (user decision 2026-12-03): arm 2 moves its taught B poses sideways to the object
+# the env camera sees (at most zones.b_pick_tolerance_m). 2026-11-26: every object lay 10-11 mm from
+# the taught point, and the cup seals only within about 3.5 mm. If the camera, not the object, is off
+# in B, this makes arm 2 miss: set false to pick at the taught pose again.
+b_pick_correction: true
 a_pick_offset_xy_m: [0.002, 0.0]
 # B release lift (user decision 2026-11-17): after releasing in B, arm 1 lifts straight up from
 # where its cup is (xy held, j1 not turned back to the taught count) to approach_z_m plus this.
@@ -133,6 +138,10 @@ grasp_settle_s: 1.2
 # (2 s, field 2026-11-26). Not measured; if a lift drags the cap again, raise it (0.5..2.0 s).
 # Remove this line to wait vacuum_settle_s after a release again.
 release_settle_s: 0.8
+# Fast lift (user decision 2026-12-03): a contact move going up runs its first lift_slow_m at contact
+# speed, then at transport speed (acceleration unchanged). Model: a 38 mm lift 3.0 s -> 2.15 s.
+# Remove this line to lift at contact speed all the way again.
+lift_slow_m: 0.008
 # Fixed transits (user decision 2026-11-17): a non-contact move (HOME, above A/B/C) runs the joint
 # line to its target at transport speed instead of a MoveIt plan, after every waypoint passed the
 # validity check and the tool stays no lower than 5 mm below the lower end (the board has no

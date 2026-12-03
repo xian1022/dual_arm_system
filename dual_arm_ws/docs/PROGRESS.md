@@ -2,7 +2,14 @@
 
 Current status by work package is in MODIFICATION_PLAN.md section 6. Each section below records one result at the time it was made, so later sections supersede what older ones list as not run.
 
-## Latest result: shorter waits, no slower motion (2026-12-03, no hardware)
+## Latest result: arm 2 picks at the observed B object, faster lifts (2026-12-03, no hardware)
+
+Details: [evidence/speedup_20261203/README.md](evidence/speedup_20261203/README.md), second round.
+
+- User decision: `b_pick_correction: true` moves arm 2's taught B poses sideways to the object the camera sees (11-26: 10-11 mm off, the cup seals only within about 3.5 mm); `lift_slow_m: 0.008` runs lifts at contact speed for the first 8 mm, then at transport speed (model: 38 mm lift 3.0 -> 2.15 s, about 3 s per object). Both prototype only; remove or set false to undo.
+- PASS: coordinator 551 tests, HMI 323 tests. NOT_RUN: ROS and field runs. The camera-wait idea (F3) was dropped: nothing proves the arm still after a move.
+
+## Earlier result: shorter waits, no slower motion (2026-12-03, no hardware)
 
 Details: [evidence/speedup_20261203/README.md](evidence/speedup_20261203/README.md).
 

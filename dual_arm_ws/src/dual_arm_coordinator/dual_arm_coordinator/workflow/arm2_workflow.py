@@ -65,6 +65,8 @@ class Arm2Workflow:
         at_c = ctx.point(slot_xy, settings.release_z)
 
         taught, taught_b = settings.c_slot_joints, settings.b_joints
+        # b_pick_correction: the taught B poses move to the observed object (seal needs ~3.5 mm).
+        at_object = {'xy': b_xy} if taught_b and settings.b_pick_correction else {}
         ctx.step(ARM, 'PREFLIGHT')
         points = (() if taught_b else (above_b, at_b)) + (() if taught else (above_c, at_c))
         for point in points:
@@ -80,15 +82,16 @@ class Arm2Workflow:
         # The object must leave the world scene before the tool may touch it.
         io.scene_remove_b_object()
         # With a taught B the observed object only confirms that B holds one near the place point;
-        # arm 2 goes to its taught pose, which meets arm 1's taught pose.
+        # arm 2 goes to its taught pose, which meets arm 1's taught pose (or, with b_pick_correction,
+        # to that pose moved over the observed object).
         ctx.step(ARM, 'APPROACH_B')
         if taught_b:
-            io.move_b(ARM, 'above')
+            io.move_b(ARM, 'above', **at_object)
         else:
             io.move_to(ARM, above_b)
         ctx.step(ARM, 'DESCEND_B')
         if taught_b:
-            io.move_b(ARM, 'contact', contact=True)
+            io.move_b(ARM, 'contact', contact=True, **at_object)
         else:
             io.move_to(ARM, at_b, contact=True)
         ctx.set_holding(ARM, 'unknown')
@@ -99,7 +102,7 @@ class Arm2Workflow:
         io.attach(ARM)
         ctx.step(ARM, 'LIFT_B')
         if taught_b:
-            io.move_b(ARM, 'above', contact=True)
+            io.move_b(ARM, 'above', contact=True, **at_object)
         else:
             io.move_to(ARM, above_b, contact=True)
         direct = settings.direct_transfer

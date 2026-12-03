@@ -96,6 +96,14 @@ MIN_GRASP_SETTLE_S = 1.0
 # once dragged the cap in B (field run 2026-11-17).
 RELEASE_SETTLE_KEY = 'release_settle_s'
 MIN_RELEASE_SETTLE_S = 0.5
+# Optional: a contact move that goes up runs only its first lift_slow_m at contact speed and the rest
+# at transport speed (prototype only, user decision 2026-12-03: a 36 mm lift took 3-4 s on 2026-11-26).
+LIFT_SLOW_KEY = 'lift_slow_m'
+LIFT_SLOW_RANGE_M = (0.002, 0.03)
+# Optional: arm 2 picks in a taught B at the observed object, its taught poses moved sideways to it
+# (prototype only, user decision 2026-12-03: every B object lay 10-11 mm from arm 2's taught point on
+# 2026-11-26, and the cup only seals within about 3.5 mm of the cap centre).
+B_CORRECTION_KEY = 'b_pick_correction'
 # Optional: non-contact moves run the joint line to their target, every waypoint checked and the
 # tool never below the lower end, before falling back to a MoveIt plan (prototype only, user
 # decision 2026-11-17: no planning time and the same path every time).
@@ -109,7 +117,8 @@ _OVERLAP_SHAPE = dict.fromkeys(('clearance_m', 'wait_s'))
 OVERLAP_CLEARANCE_RANGE_M = (0.01, 0.10)
 OVERLAP_WAIT_RANGE_S = (1.0, 600.0)
 OPTIONAL_KEYS = (SLOT_TEACH_KEY, B_TEACH_KEY, AUTO_RESUME_KEY, A_OFFSET_KEY, DESCENT_KEY, A_PRESS_KEY, B_LIFT_KEY,
-                 DIRECT_KEY, GRASP_SETTLE_KEY, RELEASE_SETTLE_KEY, FIXED_KEY, OVERLAP_KEY)
+                 DIRECT_KEY, GRASP_SETTLE_KEY, RELEASE_SETTLE_KEY, FIXED_KEY, OVERLAP_KEY, LIFT_SLOW_KEY,
+                 B_CORRECTION_KEY)
 
 
 class TaskConfigError(ValueError):
@@ -387,6 +396,23 @@ def _check_release_settle(doc):
     return errors
 
 
+def _check_lift_slow(doc):
+    errors = []
+    if doc['mode'] not in SLOT_TEACH_MODES:
+        errors.append(f'{LIFT_SLOW_KEY} is only allowed in {SLOT_TEACH_MODES}')
+    low, high = LIFT_SLOW_RANGE_M
+    if not _is_number(doc[LIFT_SLOW_KEY]) or not low <= doc[LIFT_SLOW_KEY] <= high:
+        errors.append(f'{LIFT_SLOW_KEY} must be within [{low}, {high}] m')
+    return errors
+
+
+def _check_b_correction(doc):
+    errors = _check_switch(doc, B_CORRECTION_KEY)
+    if B_TEACH_KEY not in doc:
+        errors.append(f'{B_CORRECTION_KEY} needs {B_TEACH_KEY}')
+    return errors
+
+
 def _check_overlap(doc):
     node = doc[OVERLAP_KEY]
     if not isinstance(node, dict):
@@ -452,6 +478,10 @@ def validate(doc):
             errors += _check_switch(doc, FIXED_KEY)
         if OVERLAP_KEY in present:
             errors += _check_overlap(doc)
+        if LIFT_SLOW_KEY in present:
+            errors += _check_lift_slow(doc)
+        if B_CORRECTION_KEY in present:
+            errors += _check_b_correction(doc)
     if errors:
         raise TaskConfigError('; '.join(errors))
     return doc

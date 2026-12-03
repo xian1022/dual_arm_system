@@ -25,8 +25,8 @@ from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from .. import timing
 from ..kinematics import CadKinematics
 from ..lanes import XLanes
-from ..motion_math import (joint_line, line_drift, line_points, prepare_b_poses, prepare_slot_poses, solve_line,
-                           solve_line_holding_tool, tcp_error,
+from ..motion_math import (joint_line, line_drift, line_points, prepare_b_poses, prepare_slot_poses, profile_times,
+                           solve_line, solve_line_holding_tool, tcp_error,
                            tcp_position, tool_tilt_deg, trapezoid_times)
 from ..workflow.ports import TaskCancelled, TaskFault
 
@@ -103,6 +103,8 @@ class MotionGateway:
         self._history = {arm: collections.deque() for arm in ARMS}
         # Prototype: non-contact moves run a checked joint line before falling back to MoveIt.
         self._fixed_transits = config.get('fixed_transits') is True
+        # Prototype: a contact move going up runs only its first lift_slow_m at contact speed.
+        self._lift_slow = config.get('lift_slow_m')
         self._attached = dict.fromkeys(ARMS, False)
         # Tool orientation when each arm attached its cap (the cap was lying flat then).
         self._held_tool = dict.fromkeys(ARMS)
@@ -449,11 +451,19 @@ class MotionGateway:
         self._run_timed_path(arm, path, name, self._cfg['max_velocity_rad_s'] * self._speeds['transport_scale'])
         return True
 
-    def _run_timed_path(self, arm, path, label, velocity):
-        """Start from the joints read now and run path; the fastest joint follows a trapezoid."""
+    def _run_timed_path(self, arm, path, label, velocity, lift_velocity=None):
+        """Start from the joints read now and run path; the fastest joint follows a trapezoid.
+
+        With lift_velocity and lift_slow_m, a path that ends higher than it starts runs at velocity
+        only until the tool has risen lift_slow_m, then at lift_velocity.
+        """
         path = self._fresh_start(arm, path, label)
-        times = trapezoid_times(path, velocity,
-                                self._cfg['max_acceleration_rad_s2'] * self._speeds['acceleration_scale'])
+        acceleration = self._cfg['max_acceleration_rad_s2'] * self._speeds['acceleration_scale']
+        limits = self._lift_limits(arm, path, velocity, lift_velocity)
+        if limits is None:
+            times = trapezoid_times(path, velocity, acceleration)
+        else:
+            times = profile_times(path, limits, acceleration)
         if not times:
             return path[-1]
         trajectory = JointTrajectory(joint_names=list(self._models[arm].names), points=[
@@ -462,6 +472,22 @@ class MotionGateway:
         # Through MoveIt, or with overlap straight to the arm's controller once its lane is free.
         self._send(arm, trajectory, path, label)
         return path[-1]
+
+    def _lift_limits(self, arm, path, velocity, lift_velocity):
+        """Per-segment speed limits for a lift (prototype lift_slow_m), or None for one speed.
+
+        A segment that starts less than lift_slow_m above the path's start keeps velocity, so the cup
+        leaves the object slowly; the rest may run at lift_velocity (user decision 2026-12-03: a 36 mm
+        lift at contact speed took 3-4 s on 2026-11-26).
+        """
+        slow = getattr(self, '_lift_slow', None)
+        if slow is None or lift_velocity is None or len(path) < 2:
+            return None
+        model = self._models[arm]
+        heights = [float(tcp_position(model, q)[2]) for q in path]
+        if heights[-1] <= heights[0]:
+            return None
+        return [velocity if height - heights[0] < slow else max(velocity, lift_velocity) for height in heights[:-1]]
 
     def move_home(self, arm):
         label = f'{arm} home'
@@ -613,9 +639,15 @@ class MotionGateway:
         return self._execute_path(arm, path, label)
 
     def _execute_path(self, arm, path, label):
-        """Check every waypoint, start from the joints read now, and run the path at contact speed."""
+        """Check every waypoint, start from the joints read now, and run the path at contact speed
+        (a lift faster after its first lift_slow_m, see _lift_limits)."""
         self._require_valid_all(arm, path[1:], label)
-        return self._run_timed_path(arm, path, label, self._cfg['max_velocity_rad_s'] * self._speeds['contact_scale'])
+        return self._run_contact_path(arm, path, label)
+
+    def _run_contact_path(self, arm, path, label):
+        velocity = self._cfg['max_velocity_rad_s']
+        return self._run_timed_path(arm, path, label, velocity * self._speeds['contact_scale'],
+                                    velocity * self._speeds['transport_scale'])
 
     def _send(self, arm, trajectory, path, label):
         """Run a timed trajectory: through MoveIt, or with overlap straight to the arm's controller in its lane."""
@@ -704,11 +736,36 @@ class MotionGateway:
         for name in ('above', 'release'):
             self._require_valid(arm, poses[name], f'{arm} B {name}')
 
-    def move_b(self, arm, pose, contact=False):
-        """pose 'above' or 'contact' (the taught pose: arm 1 releases, arm 2 grasps there); moves as move_slot."""
+    def b_pose(self, arm, pose, xy=None):
+        """Joints of arm's taught B pose 'above' or 'contact'; with xy, moved sideways so the tool is at xy.
+
+        The shifted pose keeps the taught height and tool axis (prototype b_pick_correction, user
+        decision 2026-12-03: on 2026-11-26 every B object lay 10-11 mm from arm 2's taught point, and
+        a cup 9 mm in radius only seals on a 12.5 mm cap within about 3.5 mm).
+        """
         if pose not in ('above', 'contact'):
             raise TaskFault(f'Unknown B pose {pose}')
-        target = self._b(arm)['release' if pose == 'contact' else 'above']
+        taught = self._b(arm)['release' if pose == 'contact' else 'above']
+        if xy is None:
+            return taught
+        model = self._models[arm]
+        x, y, z = (float(value) for value in tcp_position(model, taught))
+        points = line_points((x, y, z), (float(xy[0]), float(xy[1]), z), self._cfg['waypoint_step_m'])
+        if not points:
+            return taught
+        try:
+            return solve_line_holding_tool(model, taught, points, self._cfg['waypoint_joint_jump_rad'])[-1]
+        except ValueError as error:
+            raise TaskFault(f'{arm} B {pose} cannot move to xy {tuple(xy)}: {error}') from error
+
+    def move_b(self, arm, pose, contact=False, xy=None):
+        """pose 'above' or 'contact' (the taught pose: arm 1 releases, arm 2 grasps there); moves as move_slot.
+        With xy the pose is moved sideways to xy first, see b_pose."""
+        target = self.b_pose(arm, pose, xy)
+        if xy is not None:
+            dx, dy = (float(value) - taught for value, taught in zip(xy, self.b_grasp_xy(arm)))
+            self._node.get_logger().info(f'{arm} B {pose}: moved by ({dx * 1000:+.1f}, {dy * 1000:+.1f}) mm '
+                                         'to the observed object')
         self._move_taught(arm, target, f'{arm} B {pose}', contact, self._b_teach,
                           _arrival_tolerance(self._b_teach, pose == 'contact'))
         if contact:
@@ -734,7 +791,7 @@ class MotionGateway:
         if drift > limit:
             raise TaskFault(f'{label}: the joint line leaves the straight path by {drift:.4f} m (limit {limit} m)')
         self._require_valid_all(arm, path[1:], label)
-        return self._run_timed_path(arm, path, label, self._cfg['max_velocity_rad_s'] * self._speeds['contact_scale'])
+        return self._run_contact_path(arm, path, label)
 
     def _confirm_joints(self, arm, target, label, tolerance_raw):
         """Like _confirm_arrival, but every joint within tolerance_raw counts of the taught pose."""
