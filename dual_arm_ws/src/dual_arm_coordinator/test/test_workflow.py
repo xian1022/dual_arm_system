@@ -40,6 +40,8 @@ class World(TaskIO):
         self.scene_b = False
         # Taught B contact points in world xy; the field ones lie up to 25 mm from b_place.
         self.b_grasp = {'arm1': SETTINGS.b_place, 'arm2': SETTINGS.b_place}
+        # Grasps in A that hold nothing (missed picks); what each arm carries after its grasp.
+        self.missed_grasps, self.carrying = 0, {'arm1': False, 'arm2': False}
 
     def _call(self, name, *args):
         self.counts[name] = self.counts.get(name, 0) + 1
@@ -69,9 +71,10 @@ class World(TaskIO):
         view = ZoneView(True, '', self.a_objects > 0, self.b_object, not self._arm_in_b(), sum(self.c))
         return self.zone_patch(view, self.counts['zone']) if self.zone_patch else view
 
-    def pick_target(self):
-        self._call('pick_target')
-        view = PickView(True, '', -0.14, -0.03, SETTINGS.cap_top_z)
+    def pick_target(self, avoid=()):
+        self._call('pick_target', *((tuple(avoid),) if avoid else ()))
+        # Another cap after a missed one, as the env camera would choose.
+        view = PickView(True, '', -0.14 - 0.03 * len(avoid), -0.03, SETTINGS.cap_top_z)
         return self.pick_patch(view) if self.pick_patch else view
 
     def b_pick_target(self):
@@ -143,12 +146,16 @@ class World(TaskIO):
         self._call('suction', arm, operation)
         location = self.position[arm]
         if operation == 'grasp':
+            self.carrying[arm] = True
             if self._at_b(location):
                 self.b_object = False
+            elif self.missed_grasps:
+                self.missed_grasps -= 1
+                self.carrying[arm] = False
             else:
                 self.a_objects -= 1
         elif self._at_b(location):
-            self.b_object = True
+            self.b_object = self.carrying[arm]
         else:
             self.c[SETTINGS.c_slots.index(location)] = True
 
@@ -338,6 +345,56 @@ class BPickCorrection(Base):
         self.world.b_offset = (0.011, 0.0)
         self.transfer.run(1)
         self.assertTrue(all(len(call) == 4 for call in self.calls_named('move_b')))
+
+
+class MissedPickRetry(Base):
+    """Prototype (2026-12-03): zone B empty after arm 1's release is a missed pick; arm 1 picks again."""
+    settings = replace(SETTINGS, a_pick_retries=2)
+
+    def grasps(self):
+        return [call for call in self.calls_named('suction') if call[1:] == ('arm1', 'grasp')]
+
+    def test_one_miss_is_picked_again_from_another_spot(self):
+        self.world.missed_grasps = 1
+        self.assertEqual(self.transfer.run(1), 'SUCCEEDED')
+        self.assertEqual(self.world.c, [True] + [False] * 7)
+        self.assertEqual(len(self.grasps()), 2)
+        targets = [call[1:] for call in self.calls_named('pick_target')]
+        self.assertEqual(targets, [(), (((-0.14, -0.03),),)])
+        self.assertEqual(self.state['state'], 'SUCCEEDED')
+
+    def test_the_empty_b_is_given_back_and_leaves_the_scene(self):
+        self.world.missed_grasps = 1
+        self.transfer.run(1)
+        calls = [call[0] for call in self.world.calls]
+        retry = calls.index('pick_target', calls.index('pick_target') + 1)
+        self.assertIn('scene_remove_b_object', calls[:retry])
+        self.assertEqual(self.state['b_owner'], '')
+
+    def test_more_misses_than_retries_fault_as_before(self):
+        self.world.missed_grasps = 3
+        self.assert_faulted('Placement in zone B')
+        self.assertEqual(len(self.grasps()), 3)
+
+    def test_without_the_setting_one_miss_faults(self):
+        self.settings = SETTINGS
+        self.make()
+        self.world.missed_grasps = 1
+        self.assert_faulted('Placement in zone B')
+        self.assertEqual(len(self.grasps()), 1)
+
+    def test_retries_count_per_object(self):
+        self.world.missed_grasps = 2
+        self.assertEqual(self.transfer.run(2), 'SUCCEEDED')
+        self.assertEqual(self.world.c, [True, True] + [False] * 6)
+
+    def test_prototype_flow_direct_and_taught(self):
+        self.settings = replace(SETTINGS, a_pick_retries=2, direct_transfer=True, b_joints=True, c_slot_joints=True)
+        self.make()
+        self.world.missed_grasps = 1
+        self.assertEqual(self.transfer.run(1), 'SUCCEEDED')
+        self.assertEqual(self.world.c[0], True)
+        self.assertEqual(len(self.grasps()), 2)
 
 
 class HappyPath(Base):

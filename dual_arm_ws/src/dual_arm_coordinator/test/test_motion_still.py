@@ -72,6 +72,25 @@ class Still(unittest.TestCase):
         self.gateway._wait_still('arm2', 'arm2 home')
         self.assertLess(self.clock.now, 1.6)
 
+    def test_a_shorter_window_for_transits(self):
+        # transit_settle_s (2026-12-03): two 0.3 s windows instead of two settle_s windows.
+        self.path = lambda t: [0.1, 0.2, 0.3, 0.4]
+        self.gateway._wait_still('arm1', 'arm1 home', window=0.3)
+        self.assertLess(self.clock.now, 0.65)
+
+    def test_a_hunting_joint_passes_the_shorter_window(self):
+        for hertz in (3.0, 4.0):
+            with self.subTest(hertz):
+                self.clock.now = 0.0
+                self.path = lambda t: [0.0, 0.0, 2 * COUNT * math.sin(2 * math.pi * hertz * t), 0.0]
+                self.gateway._wait_still('arm2', 'arm2 home', window=0.3)
+                self.assertLess(self.clock.now, 1.0)
+
+    def test_a_sag_still_holds_the_shorter_window(self):
+        self.path = lambda t: [0.0, -6 * COUNT * min(t, 2.0) / 2.0, 0.0, 0.0]
+        self.gateway._wait_still('arm1', 'arm1 home', window=0.3)
+        self.assertGreaterEqual(self.clock.now, 2.0)
+
     def test_an_arm_that_never_stops_faults(self):
         self.path = lambda t: [0.0, 0.05 * t, 0.0, 0.0]
         with self.assertRaises(TaskFault) as caught:
@@ -93,6 +112,17 @@ class Still(unittest.TestCase):
         self.gateway._guard = guard
         with self.assertRaises(TaskCancelled):
             self.gateway._wait_still('arm1', 'arm1 home')
+
+    def test_transits_use_transit_settle_s(self):
+        windows = []
+        self.gateway._wait_still = lambda arm, label, window=None: windows.append(window)
+        self.gateway._fixed_transits = True
+        self.gateway._move_fixed = lambda arm, q, label: True
+        self.gateway._transit_settle = 0.3
+        self.gateway._plan_and_move('arm1', [0.0] * 4, 'arm1 home')
+        del self.gateway._transit_settle
+        self.gateway._plan_and_move('arm1', [0.0] * 4, 'arm1 home')
+        self.assertEqual(windows, [0.3, None])
 
     def history(self, path, seconds=1.2, rate=20.0):
         """Readings the joint-state callback already kept, up to now, from path(time)."""

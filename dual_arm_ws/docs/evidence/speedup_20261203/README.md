@@ -40,3 +40,25 @@ Risks: if the env camera, not the object, is off in B, the correction makes arm 
 | HMI unit tests | PASS 323 |
 
 NOT_RUN: Mock Serial, any ROS run, field runs. On site check the log line `arm2 B ...: moved by (dx, dy) mm to the observed object` against where the cup lands on the cap, and `LIFT_*` move times in the `TIMING SUMMARY`.
+
+## Third round: missed pick retry, shorter transit still check, 4 mm waypoints (2026-12-03, no hardware)
+
+Timing baseline: 11-19 13:44 run (`diag_20261119/sway_analysis_1344/coord_log.txt`), the last log with complete arm 2 cycles, about 80 s per object. Also seen there: `arm2:CHECK_ZONES` (zone + grid) waited 2.0 s and `VERIFY_C` 4.1-4.2 s for camera images; round one's query skip covers those, so its saving is probably 4-5 s per object rather than 2 s (inference).
+
+| Change | Where | Evidence | Expected per object |
+|---|---|---|---|
+| `a_pick_retries: 2` (prototype, 1..3): zone B clear but empty after arm 1's release and HOME raises `MissedPick`; the cycle gives B back, removes the planning-scene B object (`PICK_RETRY` in the timing log) and starts again; the env camera tries objects within 20 mm of a missed target last; more misses fault as before | `workflow/ports.py`, `arm1_workflow.py`, `transfer.py`, `gateways/env_scene.py` (`MISSED_RADIUS_M`), `task_config.py` | a miss faulted at `VERIFY_B` and cost a RESUME; with round one's rule the same miss twice in a row ended the run | only on a miss: no fault, no resume |
+| `transit_settle_s: 0.3` (prototype, 0.1..`settle_s`): the still check before a non-contact move uses two 0.3 s windows, the threshold scaled to keep 1 count per 0.5 s; contact moves keep `settle_s` | `gateways/motion.py` `_plan_and_move`, `_wait_still`, `task_config.py` | `still 1.00-1.01` before `APPROACH_B`, `APPROACH_C` and both `HOME_EMPTY` | about 1.6 s (0.4 s x 4) |
+| `motion.waypoint_step_m` 0.002 -> 0.004 (prototype file) | `config/prototype/coordinator.yaml` | `other` 0.7-0.9 s in arm 1 `DESCEND_A`, `LIFT_A`, `LIFT_B` | about 1 s, inference (see below) |
+
+Found while testing: with a 0.3 s window and the old fixed 1-count threshold, a 3 counts/s sag passed as still (`test_a_sag_still_holds_the_shorter_window` failed); the threshold now scales with the window. A 3-4 Hz, 2-count hunting joint still passes within 1 s.
+
+4 mm waypoints: model drift of the joint path from the straight line is at most 0.04 mm (zone A descents on a 4 x 4 grid, the tilted B lift), against 0.01 mm with 2 mm. On WSL the IK of an 18-point line takes 0.05-0.07 s, yet the Orin log shows 0.7-0.9 s `other` in those steps; the cause is not measured (judgement: slower CPU or a low power mode; check `sudo nvpmodel -q` on the Orin). If `other` is not IK, the 4 mm step saves less.
+
+| Check | Result |
+|---|---|
+| New tests before the change (`MissedPick`, env avoid order, `a_pick_retries` / `transit_settle_s` settings, transit window) | FAIL as expected |
+| Coordinator unit tests after `colcon build --packages-select dual_arm_coordinator` | PASS 572 (551 before) |
+| HMI unit tests | PASS 323 |
+
+NOT_RUN: ROS and field runs. On site: `PICK_RETRY` lines and that the second pick goes to another cap; `still` before transits about 0.6 s; `other` in `DESCEND_A`, `LIFT_A`, `LIFT_B`.

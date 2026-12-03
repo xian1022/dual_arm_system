@@ -8,7 +8,7 @@ from .arm1_workflow import Arm1Workflow
 from .arm2_workflow import Arm2Workflow
 from .context import TaskContext
 from .overlap import OverlapRun
-from .ports import TaskCancelled, TaskFault
+from .ports import MissedPick, TaskCancelled, TaskFault
 
 ARMS = ('arm1', 'arm2')
 RECOVERY = 'recovery'
@@ -113,16 +113,38 @@ class Transfer:
             self.io.guard()
             if all(self.ctx.occupied()):
                 break
-            view = self.ctx.zone_view()
-            if not view.b_arm_clear:
-                raise TaskFault('Zone B is not clear at the start of a cycle')
-            self.ctx.require_consistent_c(view)
-            self._preflight_next_slot()
-            if not view.b_has_object:
-                Arm1Workflow(self.ctx).run()
+            missed = []
+            while True:
+                view = self.ctx.zone_view()
+                if not view.b_arm_clear:
+                    raise TaskFault('Zone B is not clear at the start of a cycle')
+                self.ctx.require_consistent_c(view)
+                self._preflight_next_slot()
+                if view.b_has_object:
+                    break
+                try:
+                    Arm1Workflow(self.ctx, avoid=missed).run()
+                    break
+                except MissedPick as miss:
+                    if len(missed) >= self.ctx.settings.a_pick_retries:
+                        raise
+                    self._after_missed_pick(miss)
+                    missed.append(miss.xy)
             Arm2Workflow(self.ctx).run()
             self.journal.update(completed=self.journal.data['completed'] + 1)
         return self._finish()
+
+    def _after_missed_pick(self, miss):
+        """Prototype a_pick_retries: give back the empty zone B and start the cycle again.
+
+        Zone B was observed clear and empty with arm 1 HOME, so the B record and its planning
+        scene object, added after arm 1's lift, are both wrong (user decision 2026-12-03: a missed
+        pick used to fault, and two in a row now end an auto-resuming run).
+        """
+        timing.TIMER.step('arm1', 'PICK_RETRY')
+        self.io.scene_remove_b_object()
+        if self.ctx.b_token is not None:
+            self.ctx.release_b('arm1', miss.view)
 
     def _finish(self, message=''):
         if all(self.ctx.occupied()):

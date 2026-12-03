@@ -105,6 +105,8 @@ class MotionGateway:
         self._fixed_transits = config.get('fixed_transits') is True
         # Prototype: a contact move going up runs only its first lift_slow_m at contact speed.
         self._lift_slow = config.get('lift_slow_m')
+        # Prototype: the still check before a transit uses this window instead of settle_s.
+        self._transit_settle = config.get('transit_settle_s')
         self._attached = dict.fromkeys(ARMS, False)
         # Tool orientation when each arm attached its cap (the cap was lying flat then).
         self._held_tool = dict.fromkeys(ARMS)
@@ -187,17 +189,21 @@ class MotionGateway:
         raise TaskFault(f'{label}: {arm} did not settle within {limit} m, last error {error:.5f} m')
 
     @timing.timed('still')
-    def _wait_still(self, arm, label):
-        """Wait until every joint of arm has stayed within _STILL_RAD for settle_s.
+    def _wait_still(self, arm, label, window=None):
+        """Wait until every joint of arm has stayed within _STILL_RAD for settle_s (or window).
 
         A loaded AX-12 keeps sagging after the controller reports the goal reached; a move
         planned from that state is refused once the arm has drifted 0.01 rad from its start
         (field runs 2026-11-17: shoulder and wrist of arm 1 holding a cap).
         """
-        window = self._cfg['settle_s']
+        settle = self._cfg['settle_s']
+        window = settle if window is None else window
         if not window:
             return
-        if self._still_already(arm, window):
+        # A shorter window keeps the same speed limit (1 count per settle_s), so a slow sag that
+        # settle_s windows catch is not taken as still.
+        limit = _STILL_RAD * (window / settle if settle else 1.0)
+        if self._still_already(arm, window, limit):
             return
         timeout = self._cfg['arrival_timeout_s']
         deadline = time.monotonic() + timeout
@@ -212,14 +218,14 @@ class MotionGateway:
             if now - started >= window:
                 if samples:
                     mean = [sum(column) / len(samples) for column in zip(*samples)]
-                    if previous is not None and max(abs(a - b) for a, b in zip(mean, previous)) <= _STILL_RAD:
+                    if previous is not None and max(abs(a - b) for a, b in zip(mean, previous)) <= limit:
                         return
                     previous = mean
                 samples, started = [], now
             time.sleep(0.005)
         raise TaskFault(f'{label}: {arm} did not stop moving within {timeout} s')
 
-    def _still_already(self, arm, window):
+    def _still_already(self, arm, window, limit=_STILL_RAD):
         """The same test as _wait_still on the readings of the last two windows, already received.
 
         Before a move the arm has often stood for seconds (vacuum, camera, validity checks); then
@@ -236,7 +242,7 @@ class MotionGateway:
         if len(older) < _STILL_MIN_READINGS or len(recent) < _STILL_MIN_READINGS:
             return False
         means = [[sum(column) / len(samples) for column in zip(*samples)] for samples in (older, recent)]
-        return max(abs(a - b) for a, b in zip(*means)) <= _STILL_RAD
+        return max(abs(a - b) for a, b in zip(*means)) <= limit
 
     def tcp_report(self, arm):
         q = self.current(arm)
@@ -379,7 +385,14 @@ class MotionGateway:
     # --- motion ---
 
     def _plan_and_move(self, arm, q, label):
-        self._wait_still(arm, label)
+        # A transit needs the arm only still enough that the path starts where it is (_fresh_start
+        # refuses more than 10 counts of drift); contact moves keep the full settle_s check
+        # (prototype transit_settle_s, user decision 2026-12-03: 1 s before each of 4 transits).
+        transit = getattr(self, '_transit_settle', None)
+        if transit is None:
+            self._wait_still(arm, label)
+        else:
+            self._wait_still(arm, label, window=transit)
         if getattr(self, '_fixed_transits', False) and self._move_fixed(arm, q, label):
             return
         goal = MoveGroup.Goal()

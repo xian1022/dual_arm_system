@@ -10,6 +10,17 @@ class TaskCancelled(TaskFault):
     """An operator or safety source stopped the task."""
 
 
+class MissedPick(TaskFault):
+    """Arm 1 released in zone B, is HOME, and B is clear but empty: the zone A grasp held nothing.
+
+    xy is the observed zone A target that was missed; view is the zone view that showed B empty.
+    """
+
+    def __init__(self, message, xy, view):
+        super().__init__(message)
+        self.xy, self.view = xy, view
+
+
 @dataclass(frozen=True)
 class ZoneView:
     success: bool
@@ -71,6 +82,8 @@ class WorkflowSettings:
     # Prototype, taught B: arm 2 picks at the observed object, its taught B poses moved sideways to it
     # (TaskIO.move_b with xy); b_pick_tolerance still limits how far.
     b_pick_correction: bool = False
+    # Prototype: after a missed pick (MissedPick) arm 1 picks again, at most this often per object.
+    a_pick_retries: int = 0
     # Prototype: arm 1 goes from A straight to B and arm 2 from B straight to C, without HOME in
     # between. Arm 1 takes zone B before it leaves HOME; arm 2 gives it back once it is HOME again.
     direct_transfer: bool = False
@@ -94,6 +107,7 @@ class WorkflowSettings:
                    b_release_lift_z=(heights['approach_z_m'] + config['b_release_lift_extra_m']
                                      if 'b_release_lift_extra_m' in config else None),
                    b_pick_correction=config.get('b_pick_correction', False) is True,
+                   a_pick_retries=config.get('a_pick_retries', 0),
                    direct_transfer=config.get('direct_transfer', False) is True,
                    overlap=config.get('overlap') is not None)
 
@@ -112,7 +126,9 @@ class TaskIO:
     def zone(self):
         raise NotImplementedError
 
-    def pick_target(self):
+    def pick_target(self, avoid=()):
+        """The zone A object arm 1 picks next; avoid lists world xy of objects just missed, which a
+        gateway choosing among several objects tries last."""
         raise NotImplementedError
 
     def b_pick_target(self):

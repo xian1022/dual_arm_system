@@ -100,6 +100,15 @@ MIN_RELEASE_SETTLE_S = 0.5
 # at transport speed (prototype only, user decision 2026-12-03: a 36 mm lift took 3-4 s on 2026-11-26).
 LIFT_SLOW_KEY = 'lift_slow_m'
 LIFT_SLOW_RANGE_M = (0.002, 0.03)
+# Optional: the still check before a non-contact move uses two windows of this length instead of two
+# of motion.settle_s; contact moves keep settle_s (prototype only, user decision 2026-12-03).
+# Below 0.3 s a 3-4 Hz hunting joint no longer averages out (field 2026-11-17: 4 counts at rest).
+TRANSIT_SETTLE_KEY = 'transit_settle_s'
+MIN_TRANSIT_SETTLE_S = 0.1
+# Optional: when zone B is clear but empty after arm 1's release (a missed pick: no vacuum sensor),
+# arm 1 picks again, objects near the missed one last, at most this often per object (prototype
+# only, user decision 2026-12-03: a missed pick faulted and, twice in a row, ended the run).
+A_RETRY_KEY = 'a_pick_retries'
 # Optional: arm 2 picks in a taught B at the observed object, its taught poses moved sideways to it
 # (prototype only, user decision 2026-12-03: every B object lay 10-11 mm from arm 2's taught point on
 # 2026-11-26, and the cup only seals within about 3.5 mm of the cap centre).
@@ -118,7 +127,7 @@ OVERLAP_CLEARANCE_RANGE_M = (0.01, 0.10)
 OVERLAP_WAIT_RANGE_S = (1.0, 600.0)
 OPTIONAL_KEYS = (SLOT_TEACH_KEY, B_TEACH_KEY, AUTO_RESUME_KEY, A_OFFSET_KEY, DESCENT_KEY, A_PRESS_KEY, B_LIFT_KEY,
                  DIRECT_KEY, GRASP_SETTLE_KEY, RELEASE_SETTLE_KEY, FIXED_KEY, OVERLAP_KEY, LIFT_SLOW_KEY,
-                 B_CORRECTION_KEY)
+                 B_CORRECTION_KEY, A_RETRY_KEY, TRANSIT_SETTLE_KEY)
 
 
 class TaskConfigError(ValueError):
@@ -406,6 +415,25 @@ def _check_lift_slow(doc):
     return errors
 
 
+def _check_transit_settle(doc):
+    errors = []
+    if doc['mode'] not in SLOT_TEACH_MODES:
+        errors.append(f'{TRANSIT_SETTLE_KEY} is only allowed in {SLOT_TEACH_MODES}')
+    value, high = doc[TRANSIT_SETTLE_KEY], doc['motion']['settle_s']
+    if not _is_number(value) or not _is_number(high) or not MIN_TRANSIT_SETTLE_S <= value <= high:
+        errors.append(f'{TRANSIT_SETTLE_KEY} must be within [{MIN_TRANSIT_SETTLE_S}, motion.settle_s] s')
+    return errors
+
+
+def _check_a_retries(doc):
+    errors = []
+    if doc['mode'] not in SLOT_TEACH_MODES:
+        errors.append(f'{A_RETRY_KEY} is only allowed in {SLOT_TEACH_MODES}')
+    if type(doc[A_RETRY_KEY]) is not int or not 1 <= doc[A_RETRY_KEY] <= 3:
+        errors.append(f'{A_RETRY_KEY} must be an integer in 1..3')
+    return errors
+
+
 def _check_b_correction(doc):
     errors = _check_switch(doc, B_CORRECTION_KEY)
     if B_TEACH_KEY not in doc:
@@ -482,6 +510,10 @@ def validate(doc):
             errors += _check_lift_slow(doc)
         if B_CORRECTION_KEY in present:
             errors += _check_b_correction(doc)
+        if A_RETRY_KEY in present:
+            errors += _check_a_retries(doc)
+        if TRANSIT_SETTLE_KEY in present:
+            errors += _check_transit_settle(doc)
     if errors:
         raise TaskConfigError('; '.join(errors))
     return doc

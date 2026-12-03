@@ -2,7 +2,14 @@
 
 Current status by work package is in MODIFICATION_PLAN.md section 6. Each section below records one result at the time it was made, so later sections supersede what older ones list as not run.
 
-## Latest result: arm 2 picks at the observed B object, faster lifts (2026-12-03, no hardware)
+## Latest result: missed pick retry, shorter transit still check, 4 mm waypoints (2026-12-03, no hardware)
+
+Details: [evidence/speedup_20261203/README.md](evidence/speedup_20261203/README.md), third round.
+
+- User decision: `a_pick_retries: 2` (zone B empty after arm 1's release means a missed pick; arm 1 picks again, other caps first, instead of faulting), `transit_settle_s: 0.3` (still check before non-contact moves, same speed threshold), `motion.waypoint_step_m` 0.002 -> 0.004 (model drift 0.04 mm). All prototype only. Estimated about 2.5 s per object plus no fault on a miss; not measured.
+- PASS: coordinator 572 tests, HMI 323 tests. NOT_RUN: ROS and field runs. The 0.7-0.9 s `other` in arm 1 contact steps is unexplained (IK is 0.06 s on WSL); check the Orin power mode.
+
+## Earlier result: arm 2 picks at the observed B object, faster lifts (2026-12-03, no hardware)
 
 Details: [evidence/speedup_20261203/README.md](evidence/speedup_20261203/README.md), second round.
 

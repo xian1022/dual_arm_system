@@ -121,6 +121,22 @@ class Targets(Base):
         self.assertFalse(view.success)
         self.assertEqual(view.message, 'No reachable object in zone A')
 
+    def test_a_missed_spot_is_tried_last(self):
+        # Missed pick retry (2026-12-03): the cap just missed is left for last, others come first.
+        self.set_scene(a_objects=[cap(-170.0, -30.0), cap(-200.0, -20.0)])
+        view = self.observer.pick_target(avoid=((-0.172, -0.031),))
+        self.assertEqual((round(view.x, 3), round(view.y, 3)), (-0.2, -0.02))
+
+    def test_with_only_missed_spots_the_nearest_is_tried_again(self):
+        self.set_scene(a_objects=[cap(-170.0, -30.0)])
+        view = self.observer.pick_target(avoid=((-0.17, -0.03),))
+        self.assertEqual((round(view.x, 3), round(view.y, 3)), (-0.17, -0.03))
+
+    def test_a_cap_pushed_away_from_the_missed_spot_counts_as_new(self):
+        self.set_scene(a_objects=[cap(-170.0, -30.0), cap(-200.0, -20.0)])
+        view = self.observer.pick_target(avoid=((-0.17, -0.055),))
+        self.assertEqual((round(view.x, 3), round(view.y, 3)), (-0.17, -0.03))
+
     def test_b_target_requires_exactly_one(self):
         for objects in ([], [cap(0.0, 0.0), cap(30.0, 0.0)]):
             with self.subTest(len(objects)):

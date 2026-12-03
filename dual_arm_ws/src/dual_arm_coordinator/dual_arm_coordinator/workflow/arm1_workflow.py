@@ -1,14 +1,17 @@
 """Arm 1 moves one object from zone A to the shared zone B."""
 import math
 
-from .ports import TaskFault
+from .ports import MissedPick, TaskFault
 
 ARM = 'arm1'
 
 
 class Arm1Workflow:
-    def __init__(self, context):
+    def __init__(self, context, avoid=()):
+        """avoid: zone A targets missed before for this object (prototype a_pick_retries)."""
         self.ctx = context
+        self.avoid = tuple(avoid)
+        self.picked_xy = None
 
     def _validated_target(self, target):
         settings = self.ctx.settings
@@ -46,7 +49,8 @@ class Arm1Workflow:
             raise TaskFault('Zone B is not empty and clear')
 
         ctx.step(ARM, 'QUERY_TARGET')
-        observed = self._validated_target(io.pick_target())
+        observed = self._validated_target(io.pick_target(avoid=self.avoid) if self.avoid else io.pick_target())
+        self.picked_xy = observed
         # The zone check uses the observation; the correction only moves where the cup goes.
         a_xy = (observed[0] + settings.a_pick_offset[0], observed[1] + settings.a_pick_offset[1])
         above_a = ctx.point(a_xy, settings.approach_z)
@@ -140,6 +144,10 @@ class Arm1Workflow:
 
         ctx.step(ARM, 'VERIFY_B')
         view = ctx.zone_view()
+        if not view.b_has_object and view.b_arm_clear:
+            # HOME, B clear and empty: the cup carried nothing from A (no vacuum sensor).
+            raise MissedPick('Placement in zone B or arm withdrawal is unverified: zone B is empty '
+                             '(missed pick)', self.picked_xy, view)
         if not view.b_has_object or not view.b_arm_clear:
             raise TaskFault('Placement in zone B or arm withdrawal is unverified')
         ctx.release_b(ARM, view)

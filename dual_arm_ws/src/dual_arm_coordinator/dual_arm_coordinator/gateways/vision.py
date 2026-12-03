@@ -83,7 +83,8 @@ class VisionObserver:
             return ZoneView(False, response.message)
         return ZoneView(True, '', response.a_has_object, response.b_has_object, response.b_arm_clear, response.c_object_count)
 
-    def pick_target(self):
+    def pick_target(self, avoid=()):
+        # The vision service returns one target, so avoid cannot change the choice here.
         problem = self._problem('arm1')
         if problem:
             return PickView(False, problem)
@@ -127,7 +128,7 @@ class VisionPickObserver:
     def zone(self):
         return self._truth.zone()
 
-    def pick_target(self):
+    def pick_target(self, avoid=()):
         return self._vision.pick_target()
 
     def b_pick_target(self):

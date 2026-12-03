@@ -13,7 +13,8 @@ import numpy as np
 
 from dual_arm_coordinator.gateways.motion import MotionGateway
 from dual_arm_coordinator.kinematics import CadKinematics
-from dual_arm_coordinator.motion_math import (joint_line, line_points, prepare_b_poses, solve_line_holding_tool,
+from dual_arm_coordinator.motion_math import (joint_line, line_drift, line_points, prepare_b_poses, solve_line,
+                                              solve_line_holding_tool,
                                               tcp_position, tool_tilt_deg, trapezoid_times)
 from dual_arm_coordinator.workflow.ports import TaskFault
 
@@ -94,6 +95,36 @@ class FastLift(unittest.TestCase):
         times = [seconds(point) for point in g.sent[-1].points]
         path = joint_line(RELEASE, target, 0.01)
         self.assertLess(times[-1], trapezoid_times(path, CONTACT, ACCELERATION)[-1] - 0.2)
+
+
+class WaypointStep(unittest.TestCase):
+    """Prototype waypoint_step_m 0.004 (2026-12-03): the joint path between points stays on the line."""
+
+    @staticmethod
+    def drift(path):
+        dense = [path[0]]
+        for a, b in zip(path, path[1:]):
+            dense += joint_line(a, b, 0.001)[1:]
+        return line_drift(MODEL, dense)
+
+    def test_zone_a_descents_stay_within_a_tenth_of_a_millimetre(self):
+        checked = 0
+        for x in (-0.28, -0.22, -0.17, -0.12):
+            for y in (-0.10, -0.04, 0.02, 0.08):
+                try:
+                    above = MODEL.solve((x, y, 0.052), RELEASE)
+                    path = solve_line(MODEL, above, line_points((x, y, 0.052), (x, y, 0.0163), 0.004), 0.15)
+                except ValueError:
+                    continue  # outside arm 1's reach in the model
+                with self.subTest(x=x, y=y):
+                    self.assertLess(self.drift(path), 1e-4)
+                checked += 1
+        self.assertGreaterEqual(checked, 8)
+
+    def test_the_tilted_b_lift_stays_within_a_tenth_of_a_millimetre(self):
+        p = tcp_position(MODEL, RELEASE)
+        path = solve_line_holding_tool(MODEL, RELEASE, line_points(p, (p[0], p[1], 0.057), 0.004), 0.15)
+        self.assertLess(self.drift(path), 1e-4)
 
 
 class BPickCorrection(unittest.TestCase):

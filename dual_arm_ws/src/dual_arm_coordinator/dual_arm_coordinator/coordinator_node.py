@@ -47,8 +47,8 @@ class CoordinatorIO(TaskIO):
     def zone(self):
         return self._observer.zone()
 
-    def pick_target(self):
-        return self._observer.pick_target()
+    def pick_target(self, avoid=()):
+        return self._observer.pick_target(avoid=avoid)
 
     def b_pick_target(self):
         return self._observer.b_pick_target()

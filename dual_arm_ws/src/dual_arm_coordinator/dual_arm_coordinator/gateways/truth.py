@@ -74,7 +74,7 @@ class TruthObserver:
                         any(self._in_b(xyz) for xyz in positions), not arm_in_b,
                         self._prefilled + sum(1 for xyz in positions if self._in_c(xyz)))
 
-    def pick_target(self):
+    def pick_target(self, avoid=()):
         resting = self._resting()
         if resting is None:
             return PickView(False, 'Ground truth pose missing or stale')

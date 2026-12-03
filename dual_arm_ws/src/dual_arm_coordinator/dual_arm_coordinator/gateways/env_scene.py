@@ -21,6 +21,9 @@ SLOT_COUNT = 8
 # env image that arrived this long after the arms settled.
 SCENE_LAG_S = 0.5
 _POLL_S = 0.01
+# A zone A object within this of a just-missed target counts as the same object and is tried last
+# (missed pick retry, 2026-12-03): the camera repeats a cap within 0.7 mm, a pressed cap may shift.
+MISSED_RADIUS_M = 0.02
 
 
 def call_service(client, request, guard, timeout_s, clock=time.monotonic, sleep=time.sleep,
@@ -144,13 +147,17 @@ class EnvSceneObserver:
         clear = all(self._home_state(arm) is True for arm in ('arm1', 'arm2'))
         return ZoneView(True, '', len(scene.a_objects) > 0, len(scene.b_objects) > 0, clear, int(scene.c_occupied_count))
 
-    def pick_target(self):
+    def pick_target(self, avoid=()):
         scene, problem = self._scene('arm1_valid')
         if problem:
             return PickView(False, problem)
         settings, home = self._settings, self._home_tcp('arm1')
+
+        def missed(xy):
+            return any(math.hypot(xy[0] - x, xy[1] - y) <= MISSED_RADIUS_M for x, y in avoid)
+        # Nearest to HOME first; objects near a missed target after all others.
         candidates = sorted((self._xy(item) for item in scene.a_objects),
-                            key=lambda xy: math.hypot(xy[0] - home[0], xy[1] - home[1]))
+                            key=lambda xy: (missed(xy), math.hypot(xy[0] - home[0], xy[1] - home[1])))
         for x, y in candidates:
             try:
                 self._can_reach('arm1', (x, y, settings.approach_z))

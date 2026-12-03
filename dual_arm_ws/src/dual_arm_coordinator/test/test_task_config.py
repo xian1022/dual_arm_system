@@ -414,6 +414,53 @@ class LiftSlow(unittest.TestCase):
                 self.assert_refused(self.with_slow(value), 'lift_slow_m must be within')
 
 
+class TransitSettle(unittest.TestCase):
+    def assert_refused(self, doc, text):
+        with self.assertRaises(TaskConfigError) as caught:
+            task_config.validate(doc)
+        self.assertIn(text, str(caught.exception))
+
+    def with_settle(self, value, doc=None):
+        doc = doc or prototype_doc()
+        doc['motion']['settle_s'] = 0.5
+        doc['transit_settle_s'] = value
+        return doc
+
+    def test_prototype_accepts_it(self):
+        self.assertEqual(task_config.validate(self.with_settle(0.3))['transit_settle_s'], 0.3)
+
+    def test_only_prototype(self):
+        self.assert_refused(self.with_settle(0.3, sim_doc()), "transit_settle_s is only allowed in ('prototype',)")
+
+    def test_between_a_tenth_of_a_second_and_settle_s(self):
+        for value in (0.05, 0.6, 'x', None, True):
+            with self.subTest(value):
+                self.assert_refused(self.with_settle(value), 'transit_settle_s must be within')
+
+
+class APickRetries(unittest.TestCase):
+    def assert_refused(self, doc, text):
+        with self.assertRaises(TaskConfigError) as caught:
+            task_config.validate(doc)
+        self.assertIn(text, str(caught.exception))
+
+    def with_retries(self, value, doc=None):
+        doc = doc or prototype_doc()
+        doc['a_pick_retries'] = value
+        return doc
+
+    def test_prototype_accepts_it(self):
+        self.assertEqual(task_config.validate(self.with_retries(2))['a_pick_retries'], 2)
+
+    def test_only_prototype(self):
+        self.assert_refused(self.with_retries(2, sim_doc()), "a_pick_retries is only allowed in ('prototype',)")
+
+    def test_range(self):
+        for value in (0, 4, 1.0, True, None):
+            with self.subTest(value):
+                self.assert_refused(self.with_retries(value), 'a_pick_retries must be an integer in 1..3')
+
+
 class BPickCorrectionConfig(unittest.TestCase):
     def assert_refused(self, doc, text):
         with self.assertRaises(TaskConfigError) as caught:
