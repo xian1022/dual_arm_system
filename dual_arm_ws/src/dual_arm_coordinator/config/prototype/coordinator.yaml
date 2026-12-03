@@ -140,7 +140,9 @@ fixed_transits: true
 # 2026-11-17: 3 -> 6 mm; with 3 mm the cup still missed caps at y > 0 (log: joints at target).
 # 2026-12-03: 6 -> 8 mm (user decision, the MAX_A_PRESS_M limit): the 13:27 run picked nothing in
 # four tries at (-125.6, 30) mm, joints within 0.2 mm of the target, so no descent correction.
-a_press_m: 0.008
+# 2026-12-03: 8 -> 6 mm (user decision after the project review): the misses cluster by region
+# (diag_20261119 zone_a_picks), which a deeper press does not fix, and 8 mm risks tilting the cap.
+a_press_m: 0.006
 # Descent correction (user decision 2026-11-17): the cup sometimes stopped short of the cap
 # and a restart helped (warm motors?). After a downward contact move, when the joint readings
 # put the tool more than tolerance_m above the target, descend again by the shortfall, at most

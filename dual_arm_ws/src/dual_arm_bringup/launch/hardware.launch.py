@@ -58,6 +58,9 @@ def setup(context):
     controllers_file = LaunchConfiguration('controllers_file').perform(context)
     calibration = LaunchConfiguration('calibration_file').perform(context)
     motor_settings = LaunchConfiguration('motor_settings_file').perform(context).strip()
+    catch_up_ms = LaunchConfiguration('speed_catch_up_ms').perform(context).strip()
+    if not catch_up_ms.isdigit() or int(catch_up_ms) <= 0:
+        raise RuntimeError(f'speed_catch_up_ms must be a positive integer, got {catch_up_ms!r}')
     port = MOCK_PORT if use_mock else LaunchConfiguration('port').perform(context)
     if enable_motion and not controllers_file:
         raise RuntimeError('enable_motion:=true requires controllers_file with measured goal tolerances')
@@ -68,6 +71,7 @@ def setup(context):
         'xacro ', share('dual_arm_description'), '/urdf/dual_arm_cad.urdf.xacro mode:=hardware',
         ' port:=', port, ' calibration_file:=', calibration,
         ' enable_motion:=', 'true' if enable_motion else 'false',
+        ' speed_catch_up_ms:=', catch_up_ms,
         # Firmware v19 COMP at activation; empty leaves the motors at their power-up compliance.
         *([' motor_settings_file:=', motor_settings] if motor_settings else [])]), value_type=str)
 
@@ -122,6 +126,8 @@ def generate_launch_description():
         DeclareLaunchArgument('enable_motion', default_value='false'),
         DeclareLaunchArgument('motor_settings_file', default_value='',
                               description='馬達 compliance／punch 設定檔（韌體 v19）；空 = 不寫入，維持馬達上電值'),
+        DeclareLaunchArgument('speed_catch_up_ms', default_value='250',
+                              description='Moving Speed 追趕項：剩餘誤差約在這段時間內補完（ms）；越大越不會因誤差加速'),
         DeclareLaunchArgument('controllers_file', default_value=''),
         DeclareLaunchArgument('use_mock_serial', default_value='false'),
         DeclareLaunchArgument('use_moveit', default_value='true'),

@@ -4,6 +4,7 @@
   <xacro:arg name="calibration_file" default="" />
   <xacro:arg name="enable_motion" default="false" />
   <xacro:arg name="motor_settings_file" default="" />
+  <xacro:arg name="speed_catch_up_ms" default="250" />
   <link name="world" />
   <link name="arm1_base_link">
     <inertial>
@@ -2687,6 +2688,7 @@
         <param name="calibration_file">$(arg calibration_file)</param>
         <param name="enable_motion">$(arg enable_motion)</param>
         <param name="motor_settings_file">$(arg motor_settings_file)</param>
+        <param name="speed_catch_up_ms">$(arg speed_catch_up_ms)</param>
       </xacro:if>
       <xacro:if value="${'$(arg mode)' not in ('sim', 'hardware')}">
         <plugin>mock_components/GenericSystem</plugin>

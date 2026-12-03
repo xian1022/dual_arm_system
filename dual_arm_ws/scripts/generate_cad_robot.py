@@ -63,6 +63,7 @@ ET.SubElement(robot,'xacro:arg',name='port',default='/dev/ttyUSB0')
 ET.SubElement(robot,'xacro:arg',name='calibration_file',default='')
 ET.SubElement(robot,'xacro:arg',name='enable_motion',default='false')
 ET.SubElement(robot,'xacro:arg',name='motor_settings_file',default='')
+ET.SubElement(robot,'xacro:arg',name='speed_catch_up_ms',default='250')
 ET.SubElement(robot,'link',name='world')
 axis_report = {}
 tip_offsets = {}
@@ -158,7 +159,7 @@ hardware = ET.SubElement(control,'hardware')
 ET.SubElement(ET.SubElement(hardware,'xacro:if',value="${'$(arg mode)' == 'sim'}"),'plugin').text='gz_ros2_control/GazeboSimSystem'
 cm530 = ET.SubElement(hardware,'xacro:if',value="${'$(arg mode)' == 'hardware'}")
 ET.SubElement(cm530,'plugin').text='cm530_hardware/CM530SystemInterface'
-for name in ('port','calibration_file','enable_motion','motor_settings_file'):
+for name in ('port','calibration_file','enable_motion','motor_settings_file','speed_catch_up_ms'):
     ET.SubElement(cm530,'param',name=name).text=f'$(arg {name})'
 ET.SubElement(ET.SubElement(hardware,'xacro:if',value="${'$(arg mode)' not in ('sim', 'hardware')}"),'plugin').text='mock_components/GenericSystem'
 for arm in (1,2):

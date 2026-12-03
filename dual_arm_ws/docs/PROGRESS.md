@@ -1,8 +1,15 @@
-# Development status — 2026-11-26
+# Development status — 2026-12-03
 
 Current status by work package is in MODIFICATION_PLAN.md section 6. Each section below records one result at the time it was made, so later sections supersede what older ones list as not run.
 
-## Latest result: suction confirmation removed, hardware mode auto-confirms (2026-11-30, no hardware)
+## Latest result: prototype a_press back to 6 mm, Moving Speed catch-up 600 ms (2026-12-03, no hardware)
+
+- User decision after the project review: `a_press_m` 8 -> 6 mm in `config/prototype/coordinator.yaml`. The zone A misses cluster by region (`evidence/diag_20261119/zone_a_picks_20261118_19.txt`), which a deeper press does not fix.
+- Sway trial: new launch argument `speed_catch_up_ms` (xacro arg and generator updated; driver already read the parameter, default 250). `hardware.launch.py` keeps 250; `hardware_prototype.launch.py` defaults to 600, which weakens the `|error|/catch_up` term that raised Moving Speed when gravity pulled a joint ahead. `speed_catch_up_ms:=250` restores the old behaviour for comparison.
+- PASS: xacro renders the parameter (600 / default 250); coordinator tests 508 passed; HMI tests 323 passed.
+- NOT_RUN: `colcon build` and `scripts/test_cm530_mock.py`; any field run. On the Orin run `colcon build` before the next field test. Compare HOME->A and HOME->B lift ripple with `sway.py` against the 12-03 13:39 bag; keep 600 only if the ripple drops.
+
+## Earlier result: suction confirmation removed, hardware mode auto-confirms (2026-11-30, no hardware)
 
 - HMI (aac8317): the suction OK / failed buttons are gone from the control panel. The Gazebo view section is hidden when no Gazebo view exists. HMI tests: 323 passed.
 - **Safety check relaxed by user decision (2026-11-30):** `AUTO_CONFIRM_MODES` now includes `hardware`, and `config/hardware/coordinator.yaml` has `gripper.auto_confirm: true`. Reason: without the buttons nobody can confirm a suction step, and each step would time out. Effect: the ESP32 only echoes commands, so in hardware mode a failed pick is no longer caught; the arm carries on as if the cap were held. Tests that expected hardware to refuse auto_confirm now expect it to be accepted. Coordinator tests: 508 passed.
