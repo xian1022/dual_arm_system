@@ -2,7 +2,14 @@
 
 Current status by work package is in MODIFICATION_PLAN.md section 6. Each section below records one result at the time it was made, so later sections supersede what older ones list as not run.
 
-## Latest result: driver catches up only when a joint is behind (2026-12-03, no hardware)
+## Latest result: shorter waits, no slower motion (2026-12-03, no hardware)
+
+Details: [evidence/speedup_20261203/README.md](evidence/speedup_20261203/README.md).
+
+- User decision: (1) `release_settle_s: 0.8` in the prototype file, release only; (2) an env query skips the image wait when nothing moved since the last query had its image (prototype only); (4) auto resume stops on the same fault with no progress. Estimated saving about 4-5 s per object; not measured.
+- PASS: coordinator 520 tests, HMI 323 tests. NOT_RUN: ROS run with the camera, field runs. Watch for a cap dragged on lift after a release (raise `release_settle_s`).
+
+## Earlier result: driver catches up only when a joint is behind (2026-12-03, no hardware)
 
 Details: [evidence/catch_up_20261203/README.md](evidence/catch_up_20261203/README.md).
 

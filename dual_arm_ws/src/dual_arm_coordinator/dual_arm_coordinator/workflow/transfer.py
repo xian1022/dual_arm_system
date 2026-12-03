@@ -1,4 +1,5 @@
 """Batch A-to-B-to-C transfer with one owner for the journal and zone B."""
+import re
 import uuid
 
 from .. import timing
@@ -12,6 +13,13 @@ from .ports import TaskCancelled, TaskFault
 ARMS = ('arm1', 'arm2')
 RECOVERY = 'recovery'
 _NEEDS_RECOVERY = ('FAULT', 'FULL')
+# A free-standing number (not part of a name such as arm1): measured values change between repeats.
+_NUMBER = re.compile(r'(?<![A-Za-z_])-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?')
+
+
+def fault_signature(message):
+    """The fault text with its measured numbers removed, to recognise the same fault again."""
+    return _NUMBER.sub('#', str(message))
 
 
 class Transfer:
@@ -53,7 +61,7 @@ class Transfer:
         or HOME or recovery fails.
         """
         start_filled = sum(self.journal.data['occupied'])
-        resumes = 0
+        resumes, last = 0, None
         while True:
             done = sum(self.journal.data['occupied']) - start_filled
             if done >= limit:
@@ -64,7 +72,13 @@ class Transfer:
             except TaskCancelled:
                 raise
             except TaskFault as error:
-                problem = self._resume_problem(resumes, max_resumes)
+                filled = sum(self.journal.data['occupied'])
+                # The same fault with no object delivered since: another resume would only repeat it
+                # (2026-11-26: arm 2 refused the B object three times for the same offset).
+                repeat = last == (fault_signature(error), filled)
+                last = (fault_signature(error), filled)
+                problem = 'the same fault again with no progress' if repeat else None
+                problem = problem or self._resume_problem(resumes, max_resumes)
                 if problem is not None:
                     notify(f'Not resuming: {problem}')
                     raise

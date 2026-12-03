@@ -13,6 +13,7 @@ from dual_arm_coordinator.confirmation import TokenError, TokenGate
 from dual_arm_coordinator.journal import Journal, JournalError, config_fingerprint
 from dual_arm_coordinator.workflow.ports import (GridView, PickView, PlaceView, TaskCancelled,
                                                  TaskFault, TaskIO, WorkflowSettings, ZoneView)
+from dual_arm_coordinator.workflow import transfer as transfer_module
 from dual_arm_coordinator.workflow.transfer import RECOVERY, Transfer
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -550,12 +551,29 @@ class AutoResume(Base):
         self.assertFalse(self.calls_named('scene_reset'))
 
     def test_resumes_are_limited(self):
+        # Two different faults, so the limit is what stops the task.
+        self.world.fail['scene_add_b_object'] = 1
+        self.world.fail['scene_add_slot_object'] = 1
+        with self.assertRaises(TaskFault):
+            self.resume(max_resumes=1)
+        self.assertEqual(self.state['state'], 'FAULT')
+        self.assertEqual(len(self.calls_named('scene_reset')), 1)
+        self.assertIn('1 automatic resumes already used', self.notes[-1])
+
+    def test_the_same_fault_without_progress_is_resumed_once(self):
+        # 2026-11-26: arm 2 refused the B object three times for the same 10-11 mm offset.
         self.world.unreachable.add(('arm2', SETTINGS.c_slots[0]))
         with self.assertRaises(TaskFault):
-            self.resume(max_resumes=2)
+            self.resume(max_resumes=3)
         self.assertEqual(self.state['state'], 'FAULT')
-        self.assertEqual(len(self.calls_named('scene_reset')), 2)
-        self.assertIn('2 automatic resumes already used', self.notes[-1])
+        self.assertEqual(len(self.calls_named('scene_reset')), 1)
+        self.assertIn('the same fault again', self.notes[-1])
+
+    def test_fault_texts_differing_only_in_numbers_are_the_same_fault(self):
+        same = transfer_module.fault_signature
+        self.assertEqual(same('B pick target (0.03097, -0.00013, 0.022) is 0.011 m from the taught point'),
+                         same('B pick target (0.03092, -3.18e-05, 0.022) is 0.010 m from the taught point'))
+        self.assertNotEqual(same('arm1 READ failed'), same('arm2 READ failed'))
 
     def test_failed_recovery_stops(self):
         self.world.fail['scene_add_b_object'] = 1

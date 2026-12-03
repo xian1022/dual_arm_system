@@ -364,6 +364,31 @@ class GraspSettle(unittest.TestCase):
                 self.assert_refused(self.with_grasp(value), 'grasp_settle_s must be within')
 
 
+class ReleaseSettle(unittest.TestCase):
+    def assert_refused(self, doc, text):
+        with self.assertRaises(TaskConfigError) as caught:
+            task_config.validate(doc)
+        self.assertIn(text, str(caught.exception))
+
+    def with_release(self, value, doc=None):
+        doc = doc or prototype_doc()
+        doc['gripper']['vacuum_settle_s'] = 2.0
+        doc['release_settle_s'] = value
+        return doc
+
+    def test_prototype_accepts_it(self):
+        self.assertEqual(task_config.validate(self.with_release(0.8))['release_settle_s'], 0.8)
+
+    def test_only_prototype(self):
+        self.assert_refused(self.with_release(0.8, sim_doc()), "release_settle_s is only allowed in ('prototype',)")
+
+    def test_not_below_half_a_second_nor_above_the_vacuum_wait(self):
+        # Lifting at once dragged the cap in B (2026-11-17); a vent needs some time.
+        for value in (0.4, 2.1, 'x', None):
+            with self.subTest(value):
+                self.assert_refused(self.with_release(value), 'release_settle_s must be within')
+
+
 class DescentCorrection(unittest.TestCase):
     def assert_refused(self, doc, text):
         with self.assertRaises(TaskConfigError) as caught:

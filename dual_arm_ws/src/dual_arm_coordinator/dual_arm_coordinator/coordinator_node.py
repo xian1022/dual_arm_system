@@ -1,4 +1,5 @@
 """ROS entry point for the A-to-B-to-C task. Task decisions live in workflow/."""
+import contextlib
 import json
 from pathlib import Path
 import threading
@@ -17,7 +18,7 @@ from dual_arm_interfaces.srv import ConfirmStep
 
 from . import timing
 from .confirmation import TokenError, TokenGate
-from .gateways.env_scene import wire_env_scene
+from .gateways.env_scene import SceneActivity, wire_env_scene
 from .gateways.gripper import create_gripper
 from .gateways.motion import MotionGateway
 from .gateways.truth import TruthObserver, wire_truth
@@ -32,8 +33,13 @@ _NEEDS_RECOVERY = ('FAULT', 'FULL')
 
 
 class CoordinatorIO(TaskIO):
-    def __init__(self, motion, suction_backend, observer, guard):
+    def __init__(self, motion, suction_backend, observer, guard, activity=None):
         self._motion, self._suction, self._observer, self._guard = motion, suction_backend, observer, guard
+        # Prototype: every move and suction step is recorded for the env camera wait (env_scene.SceneActivity).
+        self._activity = activity
+
+    def _changing(self):
+        return self._activity.busy() if self._activity is not None else contextlib.nullcontext()
 
     def guard(self):
         self._guard()
@@ -60,31 +66,37 @@ class CoordinatorIO(TaskIO):
         self._motion.check_slot(arm, slot)
 
     def move_slot(self, arm, slot, pose, contact=False):
-        self._motion.move_slot(arm, slot, pose, contact=contact)
+        with self._changing():
+            self._motion.move_slot(arm, slot, pose, contact=contact)
 
     def check_b(self, arm):
         self._motion.check_b(arm)
 
     def move_b(self, arm, pose, contact=False):
-        self._motion.move_b(arm, pose, contact=contact)
+        with self._changing():
+            self._motion.move_b(arm, pose, contact=contact)
 
     def b_grasp_xy(self, arm):
         return self._motion.b_grasp_xy(arm)
 
     def lift_vertical(self, arm, z):
-        self._motion.lift_vertical(arm, z)
+        with self._changing():
+            self._motion.lift_vertical(arm, z)
 
     def move_home(self, arm):
-        self._motion.move_home(arm)
+        with self._changing():
+            self._motion.move_home(arm)
 
     def move_to(self, arm, xyz, contact=False):
-        self._motion.move_to(arm, xyz, contact=contact)
+        with self._changing():
+            self._motion.move_to(arm, xyz, contact=contact)
 
     def at_home(self, arm):
         return self._motion.at_home(arm)
 
     def suction(self, arm, operation):
-        self._suction.suction(arm, operation)
+        with self._changing():
+            self._suction.suction(arm, operation)
 
     def attach(self, arm):
         self._motion.attach(arm)
@@ -181,10 +193,13 @@ class CoordinatorNode(Node):
             observations = VisionPickObserver(self.observer, wire_vision(self, self.config, self.guard, self.group,
                                                                          calibration_max_age))
         settings = WorkflowSettings.from_config(self.config)
+        # Prototype (2026-12-03): an env query skips its image wait when nothing moved since the last one.
+        self.scene_activity = SceneActivity() if self.config['mode'] == 'prototype' else None
         if observation_source == 'env_scene':
             # The truth observer stays: the simulated gripper still locates caps through it.
-            observations = wire_env_scene(self, self.config, settings, self.motion, self.guard, self.group)
-        task_io = CoordinatorIO(self.motion, self.suction_backend, observations, self.guard)
+            observations = wire_env_scene(self, self.config, settings, self.motion, self.guard, self.group,
+                                          activity=self.scene_activity)
+        task_io = CoordinatorIO(self.motion, self.suction_backend, observations, self.guard, self.scene_activity)
         self.transfer = Transfer(task_io, settings, self.journal, self.recovery_gate)
 
         qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -280,6 +295,8 @@ class CoordinatorNode(Node):
         return response
 
     def _run_task(self):
+        if self.scene_activity is not None:
+            self.scene_activity.mark()  # the operator may have changed the field since the last task
         timing.TIMER.on_step = self.get_logger().info
         timing.TIMER.start()
         try:

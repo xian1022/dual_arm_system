@@ -4,7 +4,7 @@ import unittest
 
 import yaml
 
-from dual_arm_coordinator.gateways.env_scene import SCENE_LAG_S, EnvSceneObserver, require_world_frame
+from dual_arm_coordinator.gateways.env_scene import SCENE_LAG_S, EnvSceneObserver, SceneActivity, require_world_frame
 from dual_arm_coordinator.gateways.vision import ImageMonitor
 from dual_arm_coordinator.workflow.ports import TaskCancelled, TaskFault, WorkflowSettings
 
@@ -170,6 +170,57 @@ class ImageGate(Base):
         self.guard_error = TaskCancelled('stop')
         with self.assertRaises(TaskCancelled):
             self.observer.zone()
+
+
+class QuietScene(Base):
+    """Prototype 2026-12-03: a query right after another one, with nothing moved in between, has its
+    image already; it used to wait settle_s + SCENE_LAG_S again (about 1 s, field 2026-11-26)."""
+
+    FULL_WAIT = 0.2 + SCENE_LAG_S
+
+    def setUp(self):
+        super().setUp()
+        self.activity = SceneActivity(clock=lambda: self.now)
+        self.observer = EnvSceneObserver(self.scene_call, self.images, self.home.get, self.can_reach,
+                                         lambda _arm: HOME_A, SETTINGS, self.guard, 0.2, 5.0,
+                                         clock=lambda: self.now, sleep=self.sleep, activity=self.activity)
+
+    def timed(self, query):
+        start = self.now
+        self.assertTrue(query().success)
+        return self.now - start
+
+    def test_first_query_waits(self):
+        self.assertGreaterEqual(self.timed(self.observer.zone), self.FULL_WAIT)
+
+    def test_next_query_without_a_change_does_not_wait(self):
+        self.observer.zone()
+        self.assertEqual(self.timed(self.observer.pick_target), 0.0)
+        self.assertEqual(self.calls, 2)
+
+    def test_waits_again_after_a_move(self):
+        self.observer.zone()
+        with self.activity.busy():
+            self.now += 1.0
+        self.assertGreaterEqual(self.timed(self.observer.zone), self.FULL_WAIT)
+
+    def test_waits_while_something_is_moving(self):
+        # Overlap: the other arm may be moving during this arm's query.
+        self.observer.zone()
+        with self.activity.busy():
+            self.assertGreaterEqual(self.timed(self.observer.zone), self.FULL_WAIT)
+
+    def test_a_mark_forces_a_full_wait(self):
+        # A new task: the operator may have moved caps by hand since the last query.
+        self.observer.zone()
+        self.activity.mark()
+        self.assertGreaterEqual(self.timed(self.observer.zone), self.FULL_WAIT)
+
+    def test_a_failed_wait_is_not_remembered(self):
+        self.deliver_images = False
+        self.assertFalse(self.observer.zone().success)
+        self.deliver_images = True
+        self.assertGreaterEqual(self.timed(self.observer.zone), self.FULL_WAIT)
 
 
 if __name__ == '__main__':

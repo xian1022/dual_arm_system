@@ -6,7 +6,9 @@ frame `world`, so values are only rescaled. Each query first waits for an env
 image that arrived after the arms settled, as the other vision gateways do.
 Whether zone B is free of arms comes from joint feedback, not from the camera.
 """
+import contextlib
 import math
+import threading
 import time
 
 from .. import timing
@@ -46,21 +48,66 @@ def require_world_frame(config):
         raise ValueError(f"observation_source env_scene needs target_frame world, not {config.get('target_frame')!r}")
 
 
+class SceneActivity:
+    """When an arm move or a suction step last changed what the env camera sees.
+
+    Every move and suction step of a task runs inside busy(); mark() records a change the task did
+    not make (a new task: the operator may have moved caps by hand).
+    """
+
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._busy = 0
+        self._changed = clock()
+
+    @contextlib.contextmanager
+    def busy(self):
+        with self._lock:
+            self._busy += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._busy -= 1
+                self._changed = self._clock()
+
+    def mark(self):
+        with self._lock:
+            self._changed = self._clock()
+
+    def quiet_since(self):
+        """Time of the last change, or None while a move or suction step is running."""
+        with self._lock:
+            return None if self._busy else self._changed
+
+
 class EnvSceneObserver:
     def __init__(self, scene_call, images, home_state, can_reach, home_tcp, settings, guard, settle_s, image_timeout_s,
-                 clock=time.monotonic, sleep=time.sleep):
+                 clock=time.monotonic, sleep=time.sleep, activity=None):
         self._scene_call, self._images, self._home_state = scene_call, images, home_state
         self._can_reach, self._home_tcp, self._settings = can_reach, home_tcp, settings
         self._guard, self._settle, self._timeout, self._clock, self._sleep = guard, settle_s, image_timeout_s, clock, sleep
+        # With activity (prototype 2026-12-03): a query needs no new wait when the last one already
+        # had an image settle_s + SCENE_LAG_S after the last change and nothing moved since.
+        self._activity, self._ready_after = activity, None
+
+    def _still_fresh(self):
+        quiet = self._activity.quiet_since() if self._activity is not None else None
+        return (quiet is not None and self._ready_after is not None
+                and quiet + self._settle + SCENE_LAG_S <= self._ready_after)
 
     @timing.timed('camera_wait')
     def _wait_for_image(self):
+        if self._still_fresh():
+            return None
         after = self._clock() + self._settle + SCENE_LAG_S
         deadline = after + self._timeout
         while True:
             self._guard()
             received = self._images.last('env')
             if received is not None and received > after:
+                self._ready_after = after
                 return None
             if self._clock() >= deadline:
                 return 'No new image from env after the arm settled'
@@ -137,7 +184,7 @@ class EnvSceneObserver:
         return PlaceView(True, '', occupied[slot - 1], occupied == [True] * count + [False] * (len(occupied) - count))
 
 
-def wire_env_scene(node, config, settings, motion, guard, callback_group=None):
+def wire_env_scene(node, config, settings, motion, guard, callback_group=None, activity=None):
     """Create the env_scene observer. Only imports ROS here so the logic above stays testable."""
     from env_scene_interfaces.srv import GetEnvScene
     from rclpy.qos import qos_profile_sensor_data
@@ -156,4 +203,5 @@ def wire_env_scene(node, config, settings, motion, guard, callback_group=None):
         return call_service(client, GetEnvScene.Request(), guard, timeout)
 
     return EnvSceneObserver(scene_call, images, motion.home_state, motion.check_reachable, motion.home_tcp, settings,
-                            guard, config['motion']['settle_s'], config['motion']['arrival_timeout_s'])
+                            guard, config['motion']['settle_s'], config['motion']['arrival_timeout_s'],
+                            activity=activity)

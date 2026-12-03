@@ -91,6 +91,11 @@ DIRECT_KEY = 'direct_transfer'
 # full wait (prototype only, user decision 2026-11-17: E0 held a cap in about 1 s).
 GRASP_SETTLE_KEY = 'grasp_settle_s'
 MIN_GRASP_SETTLE_S = 1.0
+# Optional: wait this long after a release instead of gripper.vacuum_settle_s (prototype only, user
+# decision 2026-12-03: the release waited 2 s every time). Not below MIN_RELEASE_SETTLE_S: lifting at
+# once dragged the cap in B (field run 2026-11-17).
+RELEASE_SETTLE_KEY = 'release_settle_s'
+MIN_RELEASE_SETTLE_S = 0.5
 # Optional: non-contact moves run the joint line to their target, every waypoint checked and the
 # tool never below the lower end, before falling back to a MoveIt plan (prototype only, user
 # decision 2026-11-17: no planning time and the same path every time).
@@ -104,7 +109,7 @@ _OVERLAP_SHAPE = dict.fromkeys(('clearance_m', 'wait_s'))
 OVERLAP_CLEARANCE_RANGE_M = (0.01, 0.10)
 OVERLAP_WAIT_RANGE_S = (1.0, 600.0)
 OPTIONAL_KEYS = (SLOT_TEACH_KEY, B_TEACH_KEY, AUTO_RESUME_KEY, A_OFFSET_KEY, DESCENT_KEY, A_PRESS_KEY, B_LIFT_KEY,
-                 DIRECT_KEY, GRASP_SETTLE_KEY, FIXED_KEY, OVERLAP_KEY)
+                 DIRECT_KEY, GRASP_SETTLE_KEY, RELEASE_SETTLE_KEY, FIXED_KEY, OVERLAP_KEY)
 
 
 class TaskConfigError(ValueError):
@@ -372,6 +377,16 @@ def _check_grasp_settle(doc):
     return errors
 
 
+def _check_release_settle(doc):
+    errors = []
+    if doc['mode'] not in SLOT_TEACH_MODES:
+        errors.append(f'{RELEASE_SETTLE_KEY} is only allowed in {SLOT_TEACH_MODES}')
+    value, high = doc[RELEASE_SETTLE_KEY], doc['gripper']['vacuum_settle_s']
+    if not _is_number(value) or not _is_number(high) or not MIN_RELEASE_SETTLE_S <= value <= high:
+        errors.append(f'{RELEASE_SETTLE_KEY} must be within [{MIN_RELEASE_SETTLE_S}, gripper.vacuum_settle_s] s')
+    return errors
+
+
 def _check_overlap(doc):
     node = doc[OVERLAP_KEY]
     if not isinstance(node, dict):
@@ -431,6 +446,8 @@ def validate(doc):
             errors += _check_direct(doc)
         if GRASP_SETTLE_KEY in present:
             errors += _check_grasp_settle(doc)
+        if RELEASE_SETTLE_KEY in present:
+            errors += _check_release_settle(doc)
         if FIXED_KEY in present:
             errors += _check_switch(doc, FIXED_KEY)
         if OVERLAP_KEY in present:

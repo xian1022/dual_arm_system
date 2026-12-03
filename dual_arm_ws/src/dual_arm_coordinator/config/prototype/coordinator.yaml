@@ -129,6 +129,10 @@ direct_transfer: true
 # waits 1.2 s; a release still waits gripper.vacuum_settle_s (2.0 s) to vent before the lift.
 # Remove this line to wait vacuum_settle_s after a grasp again.
 grasp_settle_s: 1.2
+# Release wait (user decision 2026-12-03): RELEASE_B and RELEASE_C each waited vacuum_settle_s
+# (2 s, field 2026-11-26). Not measured; if a lift drags the cap again, raise it (0.5..2.0 s).
+# Remove this line to wait vacuum_settle_s after a release again.
+release_settle_s: 0.8
 # Fixed transits (user decision 2026-11-17): a non-contact move (HOME, above A/B/C) runs the joint
 # line to its target at transport speed instead of a MoveIt plan, after every waypoint passed the
 # validity check and the tool stays no lower than 5 mm below the lower end (the board has no

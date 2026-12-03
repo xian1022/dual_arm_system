@@ -140,11 +140,13 @@ class Esp32Suction:
     """
 
     def __init__(self, publish, modules, echo_timeout_s, vacuum_settle_s, confirmer, guard,
-                 clock=time.monotonic, sleep=time.sleep, grasp_settle_s=None):
-        """grasp_settle_s (prototype): a shorter wait after a grasp; the release keeps vacuum_settle_s."""
+                 clock=time.monotonic, sleep=time.sleep, grasp_settle_s=None, release_settle_s=None):
+        """grasp_settle_s / release_settle_s (prototype): a shorter wait after a grasp or a release;
+        each falls back to vacuum_settle_s."""
         self._publish, self._modules, self._echo_timeout = publish, modules, echo_timeout_s
-        self._settle, self._confirmer, self._guard = vacuum_settle_s, confirmer, guard
+        self._confirmer, self._guard = confirmer, guard
         self._grasp_settle = vacuum_settle_s if grasp_settle_s is None else grasp_settle_s
+        self._settle = vacuum_settle_s if release_settle_s is None else release_settle_s
         self._clock, self._sleep = clock, sleep
         self._lock = threading.Lock()
         # The firmware echoes one command at a time and the echo does not say whose it is, so
@@ -199,7 +201,7 @@ class Esp32Suction:
         self._confirmer.suction(arm, operation)
 
 
-def _wire_esp32(node, settings, guard, confirmer, callback_group, grasp_settle_s=None):
+def _wire_esp32(node, settings, guard, confirmer, callback_group, grasp_settle_s=None, release_settle_s=None):
     from std_msgs.msg import Int32
 
     publisher = node.create_publisher(Int32, '/suction_command', 10)
@@ -217,7 +219,8 @@ def _wire_esp32(node, settings, guard, confirmer, callback_group, grasp_settle_s
         publisher.publish(Int32(data=command))
 
     backend = Esp32Suction(publish, settings['esp32_modules'], settings['esp32_echo_timeout_s'],
-                           settings['vacuum_settle_s'], confirmer, guard, grasp_settle_s=grasp_settle_s)
+                           settings['vacuum_settle_s'], confirmer, guard, grasp_settle_s=grasp_settle_s,
+                           release_settle_s=release_settle_s)
     node.create_subscription(Int32, '/suction_status', lambda message: backend.on_status(message.data),
                              10, callback_group=callback_group)
     return backend
@@ -264,5 +267,6 @@ def create_gripper(node, config, guard, *, locator=None, gate=None, announce=Non
         confirmer = ManualTokenSuction(gate, announce, settings['reply_timeout_s'], guard, settings['auto_confirm'])
         if backend == 'manual_token':
             return confirmer
-        return _wire_esp32(node, settings, guard, confirmer, callback_group, config.get('grasp_settle_s'))
+        return _wire_esp32(node, settings, guard, confirmer, callback_group, config.get('grasp_settle_s'),
+                           config.get('release_settle_s'))
     raise ValueError(f'Suction backend {backend} is not available')
