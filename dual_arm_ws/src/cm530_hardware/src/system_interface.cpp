@@ -442,9 +442,11 @@ CM530SystemInterface::ReturnType CM530SystemInterface::write(
       }
       target[joint] = *raw;
       // Counts per second from the unrounded commands, which a 1-2 count step
-      // per cycle would quantize badly.
+      // per cycle would quantize badly; signed in raw counts so the scheduler
+      // can tell a motor behind the motion from one ahead of it.
       if (have_velocity) {
-        velocity[joint] = std::abs(command - last_command_[index]) / dt / kRadiansPerCount;
+        velocity[joint] =
+          calibration_->direction(index) * (command - last_command_[index]) / dt / kRadiansPerCount;
       }
       last_command_[index] = command;
     }

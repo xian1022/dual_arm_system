@@ -11,9 +11,12 @@ namespace cm530_hardware
 
 std::uint16_t moving_speed(double command_counts_per_s, int error_counts, const SpeedOptions & options) noexcept
 {
-  const double command = std::isfinite(command_counts_per_s) ? std::abs(command_counts_per_s) : 0.0;
-  const double wanted = std::max(
-    options.gain * command, std::abs(error_counts) / options.catch_up_s);
+  const double command = std::isfinite(command_counts_per_s) ? command_counts_per_s : 0.0;
+  // error_counts is target minus present: against the direction of motion the motor is already
+  // past the target, so closing that error fast would only make it overshoot again.
+  const bool ahead = command * error_counts < 0.0;
+  const double catch_up = ahead ? 0.0 : std::abs(error_counts) / options.catch_up_s;
+  const double wanted = std::max(options.gain * std::abs(command), catch_up);
   const double units = std::ceil(wanted / kCountsPerSecondPerSpeedUnit);
   const double clamped = std::clamp(
     units, static_cast<double>(options.min_speed), static_cast<double>(options.max_speed));

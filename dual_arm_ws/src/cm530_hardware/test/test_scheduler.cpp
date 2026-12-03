@@ -248,6 +248,23 @@ TEST(MovingSpeed, ClosesARemainingErrorAndNeverSendsZero)
   EXPECT_EQ(moving_speed(0.0, 0, options), 1);
 }
 
+TEST(MovingSpeed, CatchesUpOnlyWhenBehindTheMotion)
+{
+  const SpeedOptions options;
+  // Moving up at 100 counts/s: lead alone is ceil(120 / 2.27) = 53; 50 counts in 0.25 s is 89.
+  // Target still ahead of the motor (behind the reference): catch up.
+  EXPECT_EQ(moving_speed(100.0, 50, options), 89);
+  // Motor already past the target (gravity pulled it ahead): no catch-up, or the servo snaps back
+  // at high speed and overshoots again (2026-11-19 sway, about 4 Hz).
+  EXPECT_EQ(moving_speed(100.0, -50, options), 53);
+  // Same for a move toward lower counts.
+  EXPECT_EQ(moving_speed(-100.0, -50, options), 89);
+  EXPECT_EQ(moving_speed(-100.0, 50, options), 53);
+  // At rest any remaining error is closed, whichever side it is on.
+  EXPECT_EQ(moving_speed(0.0, 50, options), 89);
+  EXPECT_EQ(moving_speed(std::numeric_limits<double>::quiet_NaN(), -50, options), 89);
+}
+
 TEST_F(SchedulerTest, EveryAxCarriesTheComputedMovingSpeed)
 {
   auto scheduler = make(true);

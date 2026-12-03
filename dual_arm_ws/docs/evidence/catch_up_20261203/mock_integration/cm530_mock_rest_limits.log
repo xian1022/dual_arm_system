@@ -1,0 +1,95 @@
+[INFO] [launch]: All log files can be found below /home/user/.ros/log/2026-12-03-18-25-00-384293-DESKTOP-HBTEAAO-2386
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [cm530_mock_serial-1]: process started with pid [2392]
+[cm530_mock_serial-1] CM-530 mock serial ready on /tmp/cm530_mock_serial -> /dev/pts/2
+[INFO] [robot_state_publisher-2]: process started with pid [2406]
+[INFO] [ros2_control_node-3]: process started with pid [2407]
+[INFO] [spawner-4]: process started with pid [2408]
+[INFO] [spawner-5]: process started with pid [2409]
+[INFO] [spawner-6]: process started with pid [2410]
+[robot_state_publisher-2] [INFO] [1796293504.549686086] [robot_state_publisher]: Robot initialized
+[ros2_control_node-3] [INFO] [1796293505.091409555] [controller_manager]: Using Steady (Monotonic) clock for triggering controller manager cycles.
+[ros2_control_node-3] [INFO] [1796293505.498384729] [controller_manager]: Subscribing to '/robot_description' topic for robot description.
+[ros2_control_node-3] [INFO] [1796293505.498490923] [controller_manager]: update rate is 100 Hz
+[ros2_control_node-3] [INFO] [1796293505.498502313] [controller_manager]: Overruns handling is : enabled
+[ros2_control_node-3] [INFO] [1796293505.498507208] [controller_manager]: Spawning controller_manager RT thread with scheduler priority: 50
+[ros2_control_node-3] [WARN] [1796293505.498640085] [controller_manager]: Could not enable FIFO RT scheduling policy: with error number <1>(Operation not permitted). See [https://control.ros.org/master/doc/ros2_control/controller_manager/doc/userdoc.html] for details on how to enable realtime scheduling.
+[ros2_control_node-3] [INFO] [1796293505.509520542] [controller_manager]: Received robot description from topic.
+[ros2_control_node-3] [INFO] [1796293505.509803142] [controller_manager]: Enforcing command limits is disabled. Command limits from URDF will be ignored.
+[ros2_control_node-3] text not specified in the motor_settings_file tag
+[ros2_control_node-3] [INFO] [1796293505.637767802] [controller_manager]: Loading hardware 'DualArmSystem' 
+[ros2_control_node-3] [INFO] [1796293505.706274200] [controller_manager]: Loaded hardware 'DualArmSystem' from plugin 'cm530_hardware/CM530SystemInterface'
+[ros2_control_node-3] [INFO] [1796293505.706431670] [controller_manager]: Initialize hardware 'DualArmSystem' 
+[ros2_control_node-3] [INFO] [1796293505.715855742] [controller_manager]: Successful initialization of hardware 'DualArmSystem'
+[ros2_control_node-3] [INFO] [1796293505.716039815] [controller_manager]: Setting component 'DualArmSystem' to 'inactive' state.
+[ros2_control_node-3] [INFO] [1796293505.716053126] [resource_manager]: 'configure' hardware 'DualArmSystem' 
+[ros2_control_node-3] [INFO] [1796293505.922258987] [controller_manager.hardware_component.system.DualArmSystem]: arm1 compliance now: margin 1,1,1,1 slope 32,32,32,32 punch 32,32,32,32; voltage 120,120,120,120 (0.1 V), temperature 30,30,30,30 C
+[ros2_control_node-3] [INFO] [1796293505.923010617] [controller_manager.hardware_component.system.DualArmSystem]: arm2 compliance now: margin 1,1,1,1 slope 32,32,32,32 punch 32,32,32,32; voltage 120,120,120,120 (0.1 V), temperature 30,30,30,30 C
+[ros2_control_node-3] [INFO] [1796293505.923100537] [controller_manager.hardware_component.system.DualArmSystem]: CM-530 connected on /tmp/cm530_mock_serial (motion authorized)
+[ros2_control_node-3] [INFO] [1796293505.923113228] [resource_manager]: Successful 'configure' of hardware 'DualArmSystem'
+[ros2_control_node-3] [INFO] [1796293505.923217140] [controller_manager]: Registering statistics for : DualArmSystem
+[ros2_control_node-3] [INFO] [1796293505.923260068] [controller_manager]: Resource Manager has been successfully initialized. Starting Controller Manager services...
+[ros2_control_node-3] [INFO] [1796293507.145946569] [controller_manager]: Loading controller : 'joint_state_broadcaster' of type 'joint_state_broadcaster/JointStateBroadcaster'
+[ros2_control_node-3] [INFO] [1796293507.146000653] [controller_manager]: Loading controller 'joint_state_broadcaster'
+[ros2_control_node-3] [INFO] [1796293507.288522058] [controller_manager]: Controller 'joint_state_broadcaster' node arguments: --ros-args --params-file /mnt/e/dual_arm_system/dual_arm_ws/src/cm530_hardware/test/fixtures/controllers_mock.yaml --params-file /tmp/launch_params_o3z1063v 
+[spawner-4] [INFO] [1796293507.331948616] [spawner_joint_state_broadcaster]: Loaded joint_state_broadcaster
+[ros2_control_node-3] [INFO] [1796293507.333519315] [controller_manager]: Configuring controller: 'joint_state_broadcaster'
+[ros2_control_node-3] [INFO] [1796293507.333651317] [joint_state_broadcaster]: 'joints' or 'interfaces' parameter is empty. All available state interfaces will be published
+[ros2_control_node-3] [INFO] [1796293507.420981835] [controller_manager]: Activating controllers: [ joint_state_broadcaster ]
+[ros2_control_node-3] [INFO] [1796293507.429263126] [controller_manager]: Successfully switched controllers!
+[spawner-4] [INFO] [1796293507.440172185] [spawner_joint_state_broadcaster]: Configured and activated joint_state_broadcaster
+[INFO] [spawner-4]: process has finished cleanly [pid 2408]
+[spawner-5] [INFO] [1796293508.026854952] [spawner_arm1_controller]: waiting for service /controller_manager/list_controllers to become available...
+[ros2_control_node-3] [INFO] [1796293508.529330145] [controller_manager]: Loading controller : 'arm1_controller' of type 'joint_trajectory_controller/JointTrajectoryController'
+[ros2_control_node-3] [INFO] [1796293508.529382450] [controller_manager]: Loading controller 'arm1_controller'
+[ros2_control_node-3] [INFO] [1796293508.567340943] [controller_manager]: Controller 'arm1_controller' node arguments: --ros-args --params-file /mnt/e/dual_arm_system/dual_arm_ws/src/cm530_hardware/test/fixtures/controllers_mock.yaml --params-file /tmp/launch_params_o3z1063v 
+[spawner-5] [INFO] [1796293508.690319746] [spawner_arm1_controller]: Loaded arm1_controller
+[ros2_control_node-3] [INFO] [1796293508.691601415] [controller_manager]: Configuring controller: 'arm1_controller'
+[ros2_control_node-3] [INFO] [1796293508.691756648] [arm1_controller]: No specific joint names are used for command interfaces. Using 'joints' parameter.
+[ros2_control_node-3] [INFO] [1796293508.691800484] [arm1_controller]: Command interfaces are [position] and state interfaces are [position velocity].
+[ros2_control_node-3] [INFO] [1796293508.691829824] [arm1_controller]: Using 'splines' interpolation method.
+[ros2_control_node-3] [INFO] [1796293508.694010679] [arm1_controller]: Action status changes will be monitored at 20.00 Hz.
+[ros2_control_node-3] [INFO] [1796293508.708808052] [arm1_controller]: Setting initial scaling factor to 1.000000
+[ros2_control_node-3] [INFO] [1796293508.708849546] [arm1_controller]: No scaling interface set. This controller will not read speed scaling from the hardware.
+[INFO] [spawner-5]: process has finished cleanly [pid 2409]
+[spawner-6] [INFO] [1796293509.307937312] [spawner_arm2_controller]: waiting for service /controller_manager/list_controllers to become available...
+[ros2_control_node-3] [INFO] [1796293509.810255530] [controller_manager]: Loading controller : 'arm2_controller' of type 'joint_trajectory_controller/JointTrajectoryController'
+[ros2_control_node-3] [INFO] [1796293509.810309386] [controller_manager]: Loading controller 'arm2_controller'
+[ros2_control_node-3] [INFO] [1796293509.810622030] [controller_manager]: Controller 'arm2_controller' node arguments: --ros-args --params-file /mnt/e/dual_arm_system/dual_arm_ws/src/cm530_hardware/test/fixtures/controllers_mock.yaml --params-file /tmp/launch_params_o3z1063v 
+[spawner-6] [INFO] [1796293509.940328203] [spawner_arm2_controller]: Loaded arm2_controller
+[ros2_control_node-3] [INFO] [1796293509.941628098] [controller_manager]: Configuring controller: 'arm2_controller'
+[ros2_control_node-3] [INFO] [1796293509.941807000] [arm2_controller]: No specific joint names are used for command interfaces. Using 'joints' parameter.
+[ros2_control_node-3] [INFO] [1796293509.941843694] [arm2_controller]: Command interfaces are [position] and state interfaces are [position velocity].
+[ros2_control_node-3] [INFO] [1796293509.941861756] [arm2_controller]: Using 'splines' interpolation method.
+[ros2_control_node-3] [INFO] [1796293509.943219883] [arm2_controller]: Action status changes will be monitored at 20.00 Hz.
+[ros2_control_node-3] [INFO] [1796293509.948905844] [arm2_controller]: Setting initial scaling factor to 1.000000
+[ros2_control_node-3] [INFO] [1796293509.948941939] [arm2_controller]: No scaling interface set. This controller will not read speed scaling from the hardware.
+[INFO] [spawner-6]: process has finished cleanly [pid 2410]
+[ros2_control_node-3] [INFO] [1796293516.861861160] [resource_manager]: 'activate' hardware 'DualArmSystem' 
+[ros2_control_node-3] [ERROR] [1796293516.862313884] [controller_manager.hardware_component.system.DualArmSystem]: Activation refused, move the arm by hand first: arm1_arm_shoulder_pan_joint is at raw 512, outside 600..1023
+[ros2_control_node-3] [ERROR] [1796293516.862733809] [controller_manager.hardware_component.system.DualArmSystem]: CM-530 fault: communication stopped; use the hardware emergency stop if needed
+[ros2_control_node-3] [ERROR] [1796293516.862803566] [resource_manager]: Failed to 'activate' hardware 'DualArmSystem'
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [ros2_control_node-3]: sending signal 'SIGINT' to process[ros2_control_node-3]
+[INFO] [robot_state_publisher-2]: sending signal 'SIGINT' to process[robot_state_publisher-2]
+[INFO] [cm530_mock_serial-1]: sending signal 'SIGINT' to process[cm530_mock_serial-1]
+[ros2_control_node-3] [INFO] [1796293517.008242681] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[ros2_control_node-3] [INFO] [1796293517.008310151] [controller_manager]: Shutdown request received....
+[ros2_control_node-3] [INFO] [1796293517.008351464] [controller_manager]: Shutting down all controllers in the controller manager.
+[ros2_control_node-3] [INFO] [1796293517.008374471] [controller_manager]: Shutting down controller 'arm2_controller'
+[ros2_control_node-3] [INFO] [1796293517.008491253] [controller_manager]: Shutting down controller 'arm1_controller'
+[ros2_control_node-3] [INFO] [1796293517.008526918] [controller_manager]: Deactivating controller 'joint_state_broadcaster'
+[ros2_control_node-3] [INFO] [1796293517.008547335] [controller_manager]: Shutting down controller 'joint_state_broadcaster'
+[ros2_control_node-3] [INFO] [1796293517.008568152] [resource_manager]: 'shutdown' hardware 'DualArmSystem' 
+[ros2_control_node-3] [INFO] [1796293517.008584899] [resource_manager]: Successful 'shutdown' of hardware 'DualArmSystem'
+[ros2_control_node-3] [INFO] [1796293517.008610365] [controller_manager]: Shutting down the controller manager.
+[ros2_control_node-3] [ERROR] [1796293517.008714648] [controller_manager.pal_statistics]: Exception in publisher thread: context cannot be slept with because it's invalid!. Aborting!
+[ros2_control_node-3] [ERROR] [1796293517.008714633] [controller_manager.pal_statistics]: Exception in publisher thread: context cannot be slept with because it's invalid!. Aborting!
+[robot_state_publisher-2] [INFO] [1796293517.008706375] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [cm530_mock_serial-1]: process has finished cleanly [pid 2392]
+[ros2_control_node-3] [INFO] [1796293517.012031230] [controller_manager.pal_statistics]: Async messages lost 0
+[ros2_control_node-3] [INFO] [1796293517.012041288] [controller_manager.pal_statistics]: publish_async_failures_ 0
+[ros2_control_node-3] [INFO] [1796293517.013514074] [controller_manager.pal_statistics]: Async messages lost 0
+[ros2_control_node-3] [INFO] [1796293517.013535851] [controller_manager.pal_statistics]: publish_async_failures_ 0
+[INFO] [robot_state_publisher-2]: process has finished cleanly [pid 2406]
+[INFO] [ros2_control_node-3]: process has finished cleanly [pid 2407]

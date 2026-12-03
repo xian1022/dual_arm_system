@@ -43,6 +43,9 @@ public:
   // One message per joint of the arm outside its measured raw limits.
   std::vector<std::string> pose_limit_violations(Arm arm, const RawPose & pose) const;
 
+  // +1 when raw counts increase along the URDF axis, else -1.
+  int direction(std::size_t joint) const noexcept { return joints_[joint].direction; }
+
   const RawPose & expected_home(Arm arm) const noexcept;
   int max_step_raw() const noexcept { return max_step_raw_.value_or(0); }
 

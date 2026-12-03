@@ -2,7 +2,15 @@
 
 Current status by work package is in MODIFICATION_PLAN.md section 6. Each section below records one result at the time it was made, so later sections supersede what older ones list as not run.
 
-## Latest result: prototype a_press back to 6 mm, Moving Speed catch-up 600 ms (2026-12-03, no hardware)
+## Latest result: driver catches up only when a joint is behind (2026-12-03, no hardware)
+
+Details: [evidence/catch_up_20261203/README.md](evidence/catch_up_20261203/README.md).
+
+- Sway fix without slowing the arms (user decision): the driver no longer raises Moving Speed to close an error while the motor is ahead of a moving target, the mechanism behind the HOME-outward sway. Velocity sent to the scheduler is now signed in raw counts. Prototype `speed_catch_up_ms` back to 250; the 600 ms trial below is superseded.
+- PASS: cm530 gtest 5/5, ASan+UBSan 5/5, TSan 5/5 (with `setarch -R` on WSL), Mock Serial 7/7.
+- NOT_RUN: field run; compare HOME->A / HOME->B lift ripple against the 12-03 13:39 bag.
+
+## Earlier result: prototype a_press back to 6 mm, Moving Speed catch-up 600 ms (2026-12-03, no hardware)
 
 - User decision after the project review: `a_press_m` 8 -> 6 mm in `config/prototype/coordinator.yaml`. The zone A misses cluster by region (`evidence/diag_20261119/zone_a_picks_20261118_19.txt`), which a deeper press does not fix.
 - Sway trial: new launch argument `speed_catch_up_ms` (xacro arg and generator updated; driver already read the parameter, default 250). `hardware.launch.py` keeps 250; `hardware_prototype.launch.py` defaults to 600, which weakens the `|error|/catch_up` term that raised Moving Speed when gravity pulled a joint ahead. `speed_catch_up_ms:=250` restores the old behaviour for comparison.

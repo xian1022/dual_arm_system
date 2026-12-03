@@ -28,7 +28,7 @@ struct ArmSample
 
 using ArmSamples = std::array<ArmSample, kArmCount>;
 
-// Commanded joint velocity in raw counts per second (sign ignored).
+// Commanded joint velocity in raw counts per second, positive toward higher counts.
 using JointVelocity = std::array<double, kJointsPerArm>;
 
 // Raw counts per second for one AX-12A Moving Speed unit: 0.111 rpm is
@@ -49,6 +49,9 @@ struct SpeedOptions
 
 // Moving Speed for one joint: the commanded velocity with some lead, or enough to
 // close the present error, whichever is faster, clamped to [min_speed, max_speed].
+// error_counts is target minus present. The error is not closed while the motor is
+// ahead of a moving target: in 2026-11-19 gravity pulled the lift ahead leaving HOME,
+// the catch-up term sent it back at high speed and the arm swayed at about 4 Hz.
 std::uint16_t moving_speed(double command_counts_per_s, int error_counts, const SpeedOptions & options) noexcept;
 
 struct SchedulerOptions

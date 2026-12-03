@@ -88,11 +88,11 @@ def generate_launch_description():
                               default_value=PathJoinSubstitution([FindPackageShare('cm530_hardware'), 'config',
                                                                   'motor_settings_prototype.yaml']),
                               description='馬達 compliance／punch（韌體 v19，每次啟用時寫入並讀回）；空 = 不寫入'),
-        # 2026-12-03 sway trial: the catch-up term max(gain*|v|, |error|/catch_up) raised Moving Speed
-        # when gravity pulled a joint ahead of its reference (diag_20261119 section 4); 250 -> 600 ms
-        # weakens that term. Pass speed_catch_up_ms:=250 to compare with the old behaviour.
-        DeclareLaunchArgument('speed_catch_up_ms', default_value='600',
-                              description='Moving Speed 追趕時間（ms）；prototype 2026-12-03 試驗值 600，原值 250'),
+        # 2026-12-03: the driver no longer catches up while a joint is ahead of its reference (the
+        # sway source, diag_20261119 section 4), so the catch-up time stays at 250 ms and the arms
+        # keep their speed. A larger value only slows how fast a lagging joint closes its error.
+        DeclareLaunchArgument('speed_catch_up_ms', default_value='250',
+                              description='Moving Speed 追趕時間（ms）；落後時剩餘誤差約在這段時間內補完'),
         DeclareLaunchArgument('home_calibration_file', default_value=arg('calibration_file'),
                               description='coordinator 算 HOME 用的校正檔；預設同 calibration_file（Mock 測試才分開）'),
         DeclareLaunchArgument('use_mock_serial', default_value='false',
